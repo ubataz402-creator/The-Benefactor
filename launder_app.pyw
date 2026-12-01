@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.25"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.26"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -3039,10 +3039,20 @@ def tier_for(total):
     return TIERS[-1][1], TIERS[-1][2]
 
 
+def deposit_amount(profile, h):
+    """A deposit counts at the VIP / Regular price (the cut), not the sale price. A free laundry stores
+    its cut as the sale value, so those are priced from the bag counts instead."""
+    if h.get("free") and h.get("counts"):
+        lines = L.build_lines(profile.get("type", "regular"), h["counts"])
+        if lines:
+            return sum(x[2] for x in lines)
+    return h.get("cut", 0)
+
+
 def client_stats(name, profile, now):
-    """What one client has deposited (a deposit is an entry; its amount is the entry's sale value)."""
+    """What one client has deposited (a deposit is an entry; its amount is the entry's VIP / Regular price)."""
     hist = profile.get("history", [])
-    amounts = [h.get("sale", 0) for h in hist]
+    amounts = [deposit_amount(profile, h) for h in hist]
     when = sorted(d for d in (parse_when(h.get("date")) for h in hist) if d)
     n = len(hist)
     total = sum(amounts)
@@ -4124,7 +4134,7 @@ class App:
         mc = ttk.Combobox(ctl, textvariable=self.score_metric, values=SCORE_METRICS, state="readonly", width=16)
         mc.pack(side="left", padx=(8, 16))
         mc.bind("<<ComboboxSelected>>", lambda e: self.render_score())
-        ttk.Label(ctl, text="A deposit is an entry; its amount is the sale value.  Double-click a client to open them.",
+        ttk.Label(ctl, text="A deposit is an entry, counted at the VIP / Regular price.  Double-click a client to open them.",
                   style="Muted.TLabel").pack(side="left")
         self.podium = tk.Canvas(sc, bg=PANEL, highlightthickness=0, height=210)
         self.podium.pack(fill="x", pady=(0, 8))
