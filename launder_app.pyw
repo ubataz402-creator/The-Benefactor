@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.26"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.27"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -3028,7 +3028,7 @@ def paint_scene(cv, prims):
 # ---------- scoreboard (pure functions) ----------
 TIERS = [(100000, "Legend", "#c58be0"), (40000, "Platinum", "#7fd6d0"), (15000, "Gold", "#d4a94f"),
          (5000, "Silver", "#b8c4c0"), (0, "Bronze", "#c98a5a")]       # by total deposited
-SCORE_METRICS = ["Overall score", "Total deposited", "Deposits", "Average deposit", "Frequency"]
+SCORE_METRICS = ["Total deposited", "Overall score", "Deposits", "Average deposit", "Frequency"]
 MEDALS = {1: "#f0cd7a", 2: "#c9d3d0", 3: "#d99a66"}
 
 
@@ -3176,12 +3176,14 @@ TILE_GLYPHS = {"history": "clock", "clients": "people", "progress": "chart", "no
 
 def load_settings(path):
     """Small app settings kept beside the client data. Anything unreadable falls back to the defaults."""
-    out = {"start_screen": True}
+    out = {"start_screen": True, "score_metric": SCORE_METRICS[0]}
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict) and isinstance(data.get("start_screen"), bool):
             out["start_screen"] = data["start_screen"]
+        if isinstance(data, dict) and data.get("score_metric") in SCORE_METRICS:
+            out["score_metric"] = data["score_metric"]
     except (OSError, ValueError):
         pass
     return out
@@ -3692,6 +3694,8 @@ class App:
         self.refresh()
         self.settings_file = os.path.join(os.path.dirname(os.path.abspath(path)), "settings.json")
         self.settings = load_settings(self.settings_file)
+        self.score_metric.set(self.settings["score_metric"])
+        self.score_dirty = True
         self.start = None
         if self.settings["start_screen"]:
             self.open_start()
@@ -4133,7 +4137,7 @@ class App:
         self.score_metric = tk.StringVar(value=SCORE_METRICS[0])
         mc = ttk.Combobox(ctl, textvariable=self.score_metric, values=SCORE_METRICS, state="readonly", width=16)
         mc.pack(side="left", padx=(8, 16))
-        mc.bind("<<ComboboxSelected>>", lambda e: self.render_score())
+        mc.bind("<<ComboboxSelected>>", self.on_score_metric)
         ttk.Label(ctl, text="A deposit is an entry, counted at the VIP / Regular price.  Double-click a client to open them.",
                   style="Muted.TLabel").pack(side="left")
         self.podium = tk.Canvas(sc, bg=PANEL, highlightthickness=0, height=210)
@@ -4214,6 +4218,11 @@ class App:
             return
         self._podium_size = (w, h)
         paint_scene(cv, build_podium(self.score_rows, w, h, self.score_metric.get()))
+
+    def on_score_metric(self, _event=None):
+        self.settings["score_metric"] = self.score_metric.get()
+        save_settings(self.settings_file, self.settings)
+        self.render_score()
 
     def on_score_open(self, _event=None):
         sel = self.score_tree.selection()
