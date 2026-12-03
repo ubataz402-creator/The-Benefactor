@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.28"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.29"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -3168,55 +3168,49 @@ def build_cut(data):
 
 
 def build_cut_scene(rows, tot, w, h):
-    """Top: one wide bar splitting all clients' sales into My take and Clients' cut. Below: a bar per client."""
+    """Top: one wide bar of everything I took, split by client. Below: a bar per client (their My take)."""
     prims = []
     if w < 260 or h < 120:
         return prims
     x0, x1 = 24, w - 24
-    prims.append({"t": "text", "x": x0, "y": 14, "anchor": "w", "text": "ALL CLIENTS COMBINED", "color": MUTED,
-                  "size": 9, "font": (FONT, 9, "bold")})
-    prims.append({"t": "text", "x": x1, "y": 14, "anchor": "e", "text": f"Sales {whole(tot['sale'])}",
-                  "color": MUTED, "size": 9, "font": (FONT, 10)})
+    prims.append({"t": "text", "x": x0, "y": 14, "anchor": "w", "text": "MY TAKE, ALL CLIENTS COMBINED",
+                  "color": MUTED, "size": 9, "font": (FONT, 9, "bold")})
+    prims.append({"t": "text", "x": x1, "y": 14, "anchor": "e", "text": whole(tot["take"]),
+                  "color": GOLD2, "size": 12, "font": (FONT, 12, "bold")})
     top, bh = 30, 34
-    prims.append({"t": "rect", "x0": x0, "y0": top, "x1": x1, "y1": top + bh, "fill": mix(PANEL, RED, 0.35),
+    prims.append({"t": "rect", "x0": x0, "y0": top, "x1": x1, "y1": top + bh, "fill": mix(PANEL, GOLD, 0.12),
                   "outline": ""})
-    frac = tot["take"] / tot["sale"] if tot["sale"] else 0
-    xm = x0 + (x1 - x0) * frac
-    if frac > 0:
-        prims.append({"t": "rect", "x0": x0, "y0": top, "x1": xm, "y1": top + bh, "fill": GOLD, "outline": ""})
-    if xm - x0 > 150:
-        prims.append({"t": "text", "x": x0 + 12, "y": top + bh / 2, "anchor": "w",
-                      "text": f"My take  {whole(tot['take'])}  ({tot['pct']:.0f}%)", "color": "#1a1405",
-                      "size": 11, "font": (FONT, 11, "bold")})
-    if x1 - xm > 190:
-        prims.append({"t": "text", "x": x1 - 12, "y": top + bh / 2, "anchor": "e",
-                      "text": f"Clients' cut  {whole(tot['theirs'])}", "color": TEXT, "size": 11,
-                      "font": (FONT, 11, "bold")})
+    colors = {r["name"]: PALETTE[i % len(PALETTE)] for i, r in enumerate(sorted(rows, key=lambda r: r["name"].lower()))}
+    x = x0
+    if tot["take"] > 0:
+        for r in rows:
+            if r["take"] <= 0:
+                continue
+            seg = (x1 - x0) * r["take"] / tot["take"]
+            prims.append({"t": "rect", "x0": x, "y0": top, "x1": x + seg, "y1": top + bh,
+                          "fill": colors[r["name"]], "outline": PANEL})
+            if seg > 90:
+                prims.append({"t": "text", "x": x + seg / 2, "y": top + bh / 2, "text": r["name"][:14],
+                              "color": "#10170f", "size": 10, "font": (FONT, 10, "bold")})
+            x += seg
     y = top + bh + 26
-    prims.append({"t": "text", "x": x0, "y": y, "anchor": "w", "text": "PER CLIENT  (gold = my take, dark = their cut)",
+    prims.append({"t": "text", "x": x0, "y": y, "anchor": "w", "text": "MY TAKE PER CLIENT",
                   "color": MUTED, "size": 9, "font": (FONT, 9, "bold")})
     y += 16
-    avail = h - y - 6
-    row_h = 22
-    n = max(0, min(len(rows), int(avail // row_h)))
-    label_w = 130
-    bx0, bx1 = x0 + label_w, x1 - 96
-    top_sale = max([r["sale"] for r in rows[:n]] + [0])
+    n = max(0, min(len(rows), int((h - y - 6) // 22)))
+    bx0, bx1 = x0 + 130, x1 - 150
+    top_take = max([r["take"] for r in rows[:n]] + [0])
     for r in rows[:n]:
-        cy = y + row_h / 2
+        cy = y + 11
         prims.append({"t": "text", "x": x0, "y": cy, "anchor": "w", "text": r["name"][:18], "color": TEXT,
                       "size": 10, "font": (FONT, 10)})
-        if top_sale > 0 and bx1 > bx0 + 20:
-            span = (bx1 - bx0) * r["sale"] / top_sale
-            tk_ = span * (r["take"] / r["sale"]) if r["sale"] else 0
-            prims.append({"t": "rect", "x0": bx0, "y0": cy - 7, "x1": bx0 + span, "y1": cy + 7,
-                          "fill": mix(PANEL, RED, 0.45), "outline": ""})
-            if tk_ > 0:
-                prims.append({"t": "rect", "x0": bx0, "y0": cy - 7, "x1": bx0 + tk_, "y1": cy + 7,
-                              "fill": GOLD, "outline": ""})
-        prims.append({"t": "text", "x": x1, "y": cy, "anchor": "e", "text": whole(r["take"]), "color": GOLD2,
+        if top_take > 0 and bx1 > bx0 + 20 and r["take"] > 0:
+            prims.append({"t": "rect", "x0": bx0, "y0": cy - 7, "x1": bx0 + (bx1 - bx0) * r["take"] / top_take,
+                          "y1": cy + 7, "fill": colors[r["name"]], "outline": ""})
+        prims.append({"t": "text", "x": x1, "y": cy, "anchor": "e",
+                      "text": f"{whole(r['take'])}  ({r['share']:.0f}%)", "color": GOLD2,
                       "size": 10, "font": (FONT, 10, "bold")})
-        y += row_h
+        y += 22
     return prims
 
 
@@ -4245,16 +4239,16 @@ class App:
         self.cut_page.columnconfigure(0, weight=1)
         cc = self.card(self.cut_page, "My cut against all clients")
         cc.grid(row=0, column=0, sticky="nsew")
-        ttk.Label(cc, text="My take is the sale price minus what the client is paid (their VIP / Regular cut). "
-                           "Free laundries give me nothing.", style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(cc, text="Adds up the My take column of every entry, for all clients. "
+                           "Free laundries count as $0.", style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
         self.cut_cv = tk.Canvas(cc, bg=PANEL, highlightthickness=0, height=260)
         self.cut_cv.pack(fill="x", pady=(0, 8))
         self._cut_job = None
         self._cut_size = None
         self.cut_cv.bind("<Configure>", self.on_cut_resize)
         cols = [("client", "Client", 150, "w"), ("type", "Type", 70, "w"), ("n", "Entries", 64, "e"),
-                ("sale", "Sales", 100, "e"), ("theirs", "Their cut", 100, "e"), ("take", "My take", 100, "e"),
-                ("pct", "My % of sales", 100, "e"), ("share", "Share of my take", 120, "e")]
+                ("free", "Free", 56, "e"), ("take", "My take", 110, "e"), ("avg", "Avg per entry", 110, "e"),
+                ("share", "Share of my take", 120, "e")]
         wrap, self.cut_tree = self.make_tree(cc, cols, 6)
         wrap.pack(fill="both", expand=True)
         self.cut_sum = ttk.Label(cc, text="", style="Muted.TLabel")
@@ -4268,14 +4262,16 @@ class App:
         self.clear(self.cut_tree)
         for r in rows:
             self.cut_tree.insert("", "end", values=(r["name"], "VIP" if r["type"] == "vip" else "Regular", r["n"],
-                                                    whole(r["sale"]), whole(r["theirs"]), whole(r["take"]),
-                                                    f"{r['pct']:.0f}%", f"{r['share']:.0f}%"))
+                                                    r["free"], whole(r["take"]),
+                                                    whole(r["take"] / r["n"]) if r["n"] else "\u2014",
+                                                    f"{r['share']:.0f}%"))
         if rows:
             self.cut_tree.insert("", "end", tags=("total",),
-                                 values=("ALL CLIENTS", "", tot["n"], whole(tot["sale"]), whole(tot["theirs"]),
-                                         whole(tot["take"]), f"{tot['pct']:.0f}%", "100%" if tot["take"] else "0%"))
+                                 values=("ALL CLIENTS", "", tot["n"], tot["free"], whole(tot["take"]),
+                                         whole(tot["take"] / tot["n"]) if tot["n"] else "\u2014",
+                                         "100%" if tot["take"] else "0%"))
         self.cut_sum.configure(text=(f"{tot['clients']} clients  \u00b7  {tot['n']} entries  \u00b7  "
-                                     f"{tot['free']} free  \u00b7  I made {whole(tot['take'])} of {whole(tot['sale'])} in sales"
+                                     f"{tot['free']} free  \u00b7  my take {whole(tot['take'])}"
                                      if rows else "No clients yet."))
         self.draw_cut()
 
