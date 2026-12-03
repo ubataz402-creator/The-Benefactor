@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.27"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.28"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -3146,6 +3146,80 @@ def build_podium(rows, w, h, metric):
     return prims
 
 
+# ---------- my cut vs all clients combined (pure functions) ----------
+def build_cut(data):
+    """My take (sale - cut) against what every client keeps, per client and for everyone combined."""
+    rows = []
+    for name, p in data.items():
+        hist = p.get("history", [])
+        sale = sum(h.get("sale", 0) for h in hist)
+        theirs = sum(h.get("cut", 0) for h in hist)
+        rows.append({"name": name, "type": p.get("type", "regular"), "n": len(hist), "sale": sale,
+                     "theirs": theirs, "take": sale - theirs, "free": sum(1 for h in hist if h.get("free"))})
+    rows.sort(key=lambda r: (-r["take"], r["name"].lower()))
+    tot = {"n": sum(r["n"] for r in rows), "sale": sum(r["sale"] for r in rows),
+           "theirs": sum(r["theirs"] for r in rows), "take": sum(r["take"] for r in rows),
+           "free": sum(r["free"] for r in rows), "clients": len(rows)}
+    tot["pct"] = 100 * tot["take"] / tot["sale"] if tot["sale"] else 0
+    for r in rows:
+        r["pct"] = 100 * r["take"] / r["sale"] if r["sale"] else 0
+        r["share"] = 100 * r["take"] / tot["take"] if tot["take"] else 0
+    return rows, tot
+
+
+def build_cut_scene(rows, tot, w, h):
+    """Top: one wide bar splitting all clients' sales into My take and Clients' cut. Below: a bar per client."""
+    prims = []
+    if w < 260 or h < 120:
+        return prims
+    x0, x1 = 24, w - 24
+    prims.append({"t": "text", "x": x0, "y": 14, "anchor": "w", "text": "ALL CLIENTS COMBINED", "color": MUTED,
+                  "size": 9, "font": (FONT, 9, "bold")})
+    prims.append({"t": "text", "x": x1, "y": 14, "anchor": "e", "text": f"Sales {whole(tot['sale'])}",
+                  "color": MUTED, "size": 9, "font": (FONT, 10)})
+    top, bh = 30, 34
+    prims.append({"t": "rect", "x0": x0, "y0": top, "x1": x1, "y1": top + bh, "fill": mix(PANEL, RED, 0.35),
+                  "outline": ""})
+    frac = tot["take"] / tot["sale"] if tot["sale"] else 0
+    xm = x0 + (x1 - x0) * frac
+    if frac > 0:
+        prims.append({"t": "rect", "x0": x0, "y0": top, "x1": xm, "y1": top + bh, "fill": GOLD, "outline": ""})
+    if xm - x0 > 150:
+        prims.append({"t": "text", "x": x0 + 12, "y": top + bh / 2, "anchor": "w",
+                      "text": f"My take  {whole(tot['take'])}  ({tot['pct']:.0f}%)", "color": "#1a1405",
+                      "size": 11, "font": (FONT, 11, "bold")})
+    if x1 - xm > 190:
+        prims.append({"t": "text", "x": x1 - 12, "y": top + bh / 2, "anchor": "e",
+                      "text": f"Clients' cut  {whole(tot['theirs'])}", "color": TEXT, "size": 11,
+                      "font": (FONT, 11, "bold")})
+    y = top + bh + 26
+    prims.append({"t": "text", "x": x0, "y": y, "anchor": "w", "text": "PER CLIENT  (gold = my take, dark = their cut)",
+                  "color": MUTED, "size": 9, "font": (FONT, 9, "bold")})
+    y += 16
+    avail = h - y - 6
+    row_h = 22
+    n = max(0, min(len(rows), int(avail // row_h)))
+    label_w = 130
+    bx0, bx1 = x0 + label_w, x1 - 96
+    top_sale = max([r["sale"] for r in rows[:n]] + [0])
+    for r in rows[:n]:
+        cy = y + row_h / 2
+        prims.append({"t": "text", "x": x0, "y": cy, "anchor": "w", "text": r["name"][:18], "color": TEXT,
+                      "size": 10, "font": (FONT, 10)})
+        if top_sale > 0 and bx1 > bx0 + 20:
+            span = (bx1 - bx0) * r["sale"] / top_sale
+            tk_ = span * (r["take"] / r["sale"]) if r["sale"] else 0
+            prims.append({"t": "rect", "x0": bx0, "y0": cy - 7, "x1": bx0 + span, "y1": cy + 7,
+                          "fill": mix(PANEL, RED, 0.45), "outline": ""})
+            if tk_ > 0:
+                prims.append({"t": "rect", "x0": bx0, "y0": cy - 7, "x1": bx0 + tk_, "y1": cy + 7,
+                              "fill": GOLD, "outline": ""})
+        prims.append({"t": "text", "x": x1, "y": cy, "anchor": "e", "text": whole(r["take"]), "color": GOLD2,
+                      "size": 10, "font": (FONT, 10, "bold")})
+        y += row_h
+    return prims
+
+
 SPRITE_IMGS = {}
 SPRITE_MIDS = {}
 SPRITES_OK = [True]
@@ -3305,6 +3379,9 @@ class NavTile(Tile):
             self.create_arc(cx + 5, cy - 9, cx + 15, cy + 1, start=-90, extent=180, style="arc", outline=ink, width=2)
             self.create_line(cx, cy + 6, cx, cy + 10, fill=ink, width=2)
             self.create_line(cx - 6, cy + 11, cx + 6, cy + 11, fill=ink, width=2)
+        elif self.glyph == "coins":
+            for dy in (6, 0, -6):
+                self.create_oval(cx - 11, cy + dy - 4, cx + 11, cy + dy + 4, outline=ink, fill=mix(PANEL, GOLD, 0.10), width=2)
         else:                                                    # ledger book
             self.create_rectangle(cx - 9, cy - 11, cx + 9, cy + 11, outline=ink, width=2)
             self.create_line(cx - 4, cy - 11, cx - 4, cy + 11, fill=ink, width=2)
@@ -3933,7 +4010,7 @@ class App:
         side = ttk.Frame(root, style="Bubble.TFrame", padding=8)
         side.grid(row=1, column=0, sticky="ns", padx=(MARGIN, 0), pady=(0, 6))
         self.nav = {}
-        for key, title, glyph in (("ledger", "Ledger", "book"), ("score", "Scoreboard", "trophy")):
+        for key, title, glyph in (("ledger", "Ledger", "book"), ("score", "Scoreboard", "trophy"), ("cut", "My Cut", "coins")):
             tile = NavTile(side, title, "", glyph, lambda k=key: self.show_page(k))
             tile.pack(pady=(0, 10))
             self.nav[key] = tile
@@ -4120,6 +4197,7 @@ class App:
         ttk.Label(root, textvariable=self.where, style="Status.TLabel").grid(
             row=2, column=1, columnspan=2, sticky="e", padx=MARGIN, pady=(0, MARGIN))
         self.build_scoreboard_page()
+        self.build_cut_page()
         self.show_page("ledger")
 
     def build_scoreboard_page(self):
@@ -4159,6 +4237,64 @@ class App:
         self.score_sum.pack(anchor="w", pady=(8, 0))
         self.score_rows = []
 
+    def build_cut_page(self):
+        self.cut_page = ttk.Frame(self.root)
+        self.cut_page.grid(row=1, column=1, columnspan=2, sticky="nsew", padx=(14, MARGIN), pady=(0, 6))
+        self.cut_dirty = True
+        self.cut_page.rowconfigure(0, weight=1)
+        self.cut_page.columnconfigure(0, weight=1)
+        cc = self.card(self.cut_page, "My cut against all clients")
+        cc.grid(row=0, column=0, sticky="nsew")
+        ttk.Label(cc, text="My take is the sale price minus what the client is paid (their VIP / Regular cut). "
+                           "Free laundries give me nothing.", style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
+        self.cut_cv = tk.Canvas(cc, bg=PANEL, highlightthickness=0, height=260)
+        self.cut_cv.pack(fill="x", pady=(0, 8))
+        self._cut_job = None
+        self._cut_size = None
+        self.cut_cv.bind("<Configure>", self.on_cut_resize)
+        cols = [("client", "Client", 150, "w"), ("type", "Type", 70, "w"), ("n", "Entries", 64, "e"),
+                ("sale", "Sales", 100, "e"), ("theirs", "Their cut", 100, "e"), ("take", "My take", 100, "e"),
+                ("pct", "My % of sales", 100, "e"), ("share", "Share of my take", 120, "e")]
+        wrap, self.cut_tree = self.make_tree(cc, cols, 6)
+        wrap.pack(fill="both", expand=True)
+        self.cut_sum = ttk.Label(cc, text="", style="Muted.TLabel")
+        self.cut_sum.pack(anchor="w", pady=(8, 0))
+        self.cut_rows, self.cut_tot = [], {"sale": 0, "theirs": 0, "take": 0, "pct": 0}
+
+    def render_cut(self):
+        self.cut_dirty = False
+        rows, tot = build_cut(self.data)
+        self.cut_rows, self.cut_tot = rows, tot
+        self.clear(self.cut_tree)
+        for r in rows:
+            self.cut_tree.insert("", "end", values=(r["name"], "VIP" if r["type"] == "vip" else "Regular", r["n"],
+                                                    whole(r["sale"]), whole(r["theirs"]), whole(r["take"]),
+                                                    f"{r['pct']:.0f}%", f"{r['share']:.0f}%"))
+        if rows:
+            self.cut_tree.insert("", "end", tags=("total",),
+                                 values=("ALL CLIENTS", "", tot["n"], whole(tot["sale"]), whole(tot["theirs"]),
+                                         whole(tot["take"]), f"{tot['pct']:.0f}%", "100%" if tot["take"] else "0%"))
+        self.cut_sum.configure(text=(f"{tot['clients']} clients  \u00b7  {tot['n']} entries  \u00b7  "
+                                     f"{tot['free']} free  \u00b7  I made {whole(tot['take'])} of {whole(tot['sale'])} in sales"
+                                     if rows else "No clients yet."))
+        self.draw_cut()
+
+    def on_cut_resize(self, event):
+        if (event.width, event.height) == self._cut_size:
+            return
+        if self._cut_job:
+            self.root.after_cancel(self._cut_job)
+        self._cut_job = self.root.after(80, self.draw_cut)
+
+    def draw_cut(self):
+        self._cut_job = None
+        cv = self.cut_cv
+        w, h = cv.winfo_width(), cv.winfo_height()
+        if w < 50 or h < 50:
+            return
+        self._cut_size = (w, h)
+        paint_scene(cv, build_cut_scene(self.cut_rows, self.cut_tot, w, h))
+
     def debug_time(self, what, t0):
         """With BENEFACTOR_DEBUG=1 set, log how long something took (until it was painted) to timing.log."""
         if not os.environ.get("BENEFACTOR_DEBUG"):
@@ -4177,6 +4313,10 @@ class App:
             if self.score_dirty:
                 self.render_score()
             self.score_page.tkraise()
+        elif page == "cut":
+            if self.cut_dirty:
+                self.render_cut()
+            self.cut_page.tkraise()
         else:
             self.ledger_page.tkraise()
         for key, tile in self.nav.items():
@@ -4558,8 +4698,11 @@ class App:
         self.render_history()
         self.render_clients()
         self.score_dirty = True
+        self.cut_dirty = True
         if getattr(self, "page", None) == "score":
             self.render_score()
+        elif getattr(self, "page", None) == "cut":
+            self.render_cut()
 
     @staticmethod
     def clear(tree):
