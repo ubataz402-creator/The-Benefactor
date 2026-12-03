@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.29"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.30"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -3028,7 +3028,7 @@ def paint_scene(cv, prims):
 # ---------- scoreboard (pure functions) ----------
 TIERS = [(100000, "Legend", "#c58be0"), (40000, "Platinum", "#7fd6d0"), (15000, "Gold", "#d4a94f"),
          (5000, "Silver", "#b8c4c0"), (0, "Bronze", "#c98a5a")]       # by total deposited
-SCORE_METRICS = ["Total deposited", "Overall score", "Deposits", "Average deposit", "Frequency"]
+SCORE_METRICS = ["Total deposited", "Overall score", "Deposits", "Average deposit", "Biggest deposit", "Frequency"]
 MEDALS = {1: "#f0cd7a", 2: "#c9d3d0", 3: "#d99a66"}
 
 
@@ -3081,7 +3081,7 @@ def build_scoreboard(data, metric, now):
                                   + 0.25 * (r["per_week"] / mf if mf else 0)))
         r["tier"], r["tier_color"] = tier_for(r["total"])
     key = {"Overall score": "score", "Total deposited": "total", "Deposits": "n",
-           "Average deposit": "avg", "Frequency": "per_week"}.get(metric, "score")
+           "Average deposit": "avg", "Biggest deposit": "big", "Frequency": "per_week"}.get(metric, "score")
     rows.sort(key=lambda r: (-r[key], -r["total"], r["name"].lower()))
     for i, r in enumerate(rows, 1):
         r["rank"] = i
@@ -3095,6 +3095,8 @@ def metric_text(row, metric):
         return f"{row['n']} deposit{'' if row['n'] == 1 else 's'}"
     if metric == "Average deposit":
         return whole(row["avg"])
+    if metric == "Biggest deposit":
+        return whole(row["big"])
     if metric == "Frequency":
         return gap_text(row["gap"])
     return f"{row['score']} pts"
@@ -3999,6 +4001,7 @@ class App:
         self.update_btn = button(head, text="Check for updates", command=self.on_check_update)
         self.update_btn.pack(side="right")
         button(head, text="Edit prices", command=self.on_prices).pack(side="right", padx=(0, 8))
+        button(head, text="Refresh", command=self.on_refresh).pack(side="right", padx=(0, 8))
         ttk.Label(head, text=f"v{APP_VERSION}", style="Muted.TLabel").pack(side="right", padx=(0, 12))
 
         side = ttk.Frame(root, style="Bubble.TFrame", padding=8)
@@ -4010,13 +4013,13 @@ class App:
             self.nav[key] = tile
         # both pages sit in the same grid cell and switching just raises one: no re-layout, no redraws
         self.ledger_page = ttk.Frame(root)
-        self.ledger_page.grid(row=1, column=1, columnspan=2, sticky="nsew", pady=(0, 6))
+        self.ledger_page.grid(row=1, column=1, columnspan=2, sticky="nsew", padx=(0, MARGIN), pady=(0, 6))
         self.ledger_page.rowconfigure(0, weight=1)
         self.ledger_page.columnconfigure(1, weight=1)
         left = ttk.Frame(self.ledger_page)
         left.grid(row=0, column=0, sticky="ns", padx=(14, 10))
         right = ttk.Frame(self.ledger_page)
-        right.grid(row=0, column=1, sticky="nsew", padx=(10, MARGIN))
+        right.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
 
@@ -4225,6 +4228,9 @@ class App:
         wrap.pack(fill="both", expand=True)
         for rank, col in MEDALS.items():
             self.score_tree.tag_configure(f"r{rank}", foreground=col)
+        for cid, metric in (("total", "Total deposited"), ("n", "Deposits"), ("avg", "Average deposit"),
+                            ("big", "Biggest deposit"), ("freq", "Frequency"), ("score", "Overall score")):
+            self.score_tree.heading(cid, command=lambda m=metric: self.on_score_sort(m))
         self.score_tree.bind("<Double-1>", self.on_score_open)
         self.score_tree.bind("<Return>", self.on_score_open)
         self.score_sum = ttk.Label(sc, text="", style="Muted.TLabel")
@@ -4354,6 +4360,10 @@ class App:
             return
         self._podium_size = (w, h)
         paint_scene(cv, build_podium(self.score_rows, w, h, self.score_metric.get()))
+
+    def on_score_sort(self, metric):
+        self.score_metric.set(metric)
+        self.on_score_metric()
 
     def on_score_metric(self, _event=None):
         self.settings["score_metric"] = self.score_metric.get()
@@ -4650,6 +4660,12 @@ class App:
         self.tiles[1].set_sub(f"{k} client{'' if k == 1 else 's'}")
         self.tiles[3].set_sub(("has notes" if (p.get("notes") or "").strip() or (self.notes_dirty and self.notes_value().strip()) else "empty") if p else "pick a client")
         self.on_tab_changed()
+
+    def on_refresh(self):
+        """Reload everything from the saved file and redraw every page."""
+        self.score_dirty = self.cut_dirty = True
+        self.refresh()
+        self.where.set(f"Refreshed {datetime.now():%I:%M:%S %p}  \u00b7  {self.where.get()}")
 
     def refresh(self):
         if self.notes_dirty and self.notes_for != self.cur:
