@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.30"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.31"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -2745,6 +2745,14 @@ def parse_when(text):
         return None
 
 
+def show_when(text):
+    """Stored dates stay 'YYYY-MM-DD HH:MM'; they are shown in 12-hour time, e.g. 2026-12-05 8:45 PM."""
+    when = parse_when(text)
+    if when is None:
+        return text
+    return f"{when:%Y-%m-%d} {when.hour % 12 or 12}:{when:%M} {'AM' if when.hour < 12 else 'PM'}"
+
+
 def whole(v):
     return "$" + format(int(round(v)), ",")
 
@@ -2930,7 +2938,7 @@ def build_scene(series, w, h, selected=None):
         prims.append({"t": "text", "x": left - 8, "y": y, "anchor": "e", "color": MUTED, "size": 9, "text": money_short(tv)})
     n = 5 if right - left > 520 else 3
     days = span / 86400
-    fmt = "%b %d, %Y" if days > 180 else ("%b %d" if days >= 2 else "%b %d %H:%M")
+    fmt = "%b %d, %Y" if days > 180 else ("%b %d" if days >= 2 else "%b %d %I:%M %p")
     for i in range(n):
         t = t0 + (t1 - t0) * (i / (n - 1))
         prims.append({"t": "text", "x": px(t), "y": bottom + 8, "anchor": "n", "color": MUTED, "size": 9,
@@ -2959,7 +2967,7 @@ def build_scene(series, w, h, selected=None):
         for (t, v, d) in s["points"]:
             prims.append({"t": "oval", "x": px(t), "y": py(v), "r": r, "fill": s["color"]})
             prims.append({"t": "shine", "x": px(t) - r * 0.3, "y": py(v) - r * 0.35, "r": r * 0.38, "fill": tint(s["color"], 0.6)})
-            hits.append((px(t), py(v), f"{s['name']}\n{t.strftime('%b %d, %H:%M')}\n+{whole(d)}  \u2192  {whole(v)} total"))
+            hits.append((px(t), py(v), f"{s['name']}\n{t.strftime('%b %d, %I:%M %p')}\n+{whole(d)}  \u2192  {whole(v)} total"))
     return prims, hits
 
 
@@ -4157,7 +4165,7 @@ class App:
         self.chart.bind("<Motion>", self.on_chart_move)
         self.chart.bind("<Leave>", lambda e: self.chart.delete("tip"))
 
-        self.hist_cols = [("date", "Date", 130, "w"), ("big", "Big", 44, "e"), ("avg", "Avg", 44, "e"),
+        self.hist_cols = [("date", "Date", 150, "w"), ("big", "Big", 44, "e"), ("avg", "Avg", 44, "e"),
                           ("small", "Small", 52, "e"), ("cut", "Regular", 100, "e"),
                           ("sale", "Sale price", 100, "e"), ("take", "My take", 100, "e"),
                           ("free", "Free", 70, "e")]
@@ -4749,7 +4757,7 @@ class App:
             h = p["history"][idx]
             c = h["counts"]
             self.hist_tree.insert("", "end", iid=f"h{idx}", values=(
-                h["date"], c.get("big", 0), c.get("avg", 0), c.get("small", 0),
+                show_when(h["date"]), c.get("big", 0), c.get("avg", 0), c.get("small", 0),
                 L.money(h["cut"]), L.money(h["sale"]), L.money(h["sale"] - h["cut"]),
                 "FREE" if h.get("free") else ""))
         if p["history"]:
@@ -4887,7 +4895,7 @@ class App:
         self.save_btn.configure(text="Update entry" if editing else "Save entry")
         self.clear_btn.configure(text="Cancel edit" if editing else "Clear")
         if editing:
-            self.edit_note.configure(text="Editing the entry from " + p["history"][self.edit_idx]["date"])
+            self.edit_note.configure(text="Editing the entry from " + show_when(p["history"][self.edit_idx]["date"]))
             self.edit_note.pack(fill="x", pady=(14, 0), before=self.btn_row)
         else:
             self.edit_note.pack_forget()
