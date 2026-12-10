@@ -2096,7 +2096,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "1.31"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "1.32"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -2743,6 +2743,16 @@ def parse_when(text):
         return datetime.strptime(text, "%Y-%m-%d %H:%M")
     except (ValueError, TypeError):
         return None
+
+
+def recent_clients(data, n=3):
+    """Client names ordered by their latest entry, newest first (clients with no entries are left out)."""
+    last = {}
+    for name, p in data.items():
+        dates = [d for d in (parse_when(h.get("date")) for h in p.get("history", [])) if d]
+        if dates:
+            last[name] = max(dates)
+    return sorted(last, key=lambda k: (last[k], k.lower()), reverse=True)[:n]
 
 
 def show_when(text):
@@ -3772,6 +3782,11 @@ class App:
         self.build()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.center(START_W, START_H)
+        try:
+            recent = recent_clients(L.load(self.path), 1)
+            self.cur = recent[0] if recent else None      # open on the client you used last
+        except Exception:
+            self.cur = None
         self.refresh()
         self.settings_file = os.path.join(os.path.dirname(os.path.abspath(path)), "settings.json")
         self.settings = load_settings(self.settings_file)
@@ -4048,6 +4063,8 @@ class App:
         self.del_btn.pack(side="right")
         self.edit_client_btn = button(row2, text="Edit client", style="Danger.TButton", command=self.on_edit_client)
         self.edit_client_btn.pack(side="right", padx=(0, 8))
+        self.recent_row = ttk.Frame(cc, style="Card.TFrame")
+        self.recent_row.pack(fill="x", pady=(10, 0))
 
         # --- bags card ---
         bc = self.card(left, "Bags")
@@ -4689,6 +4706,7 @@ class App:
             self.combo.current(self.names.index(self.cur))
         else:
             self.combo.set("No clients yet - click + New")
+        self.render_recent()
         p = self.profile()
         self.badge.configure(text=L.label(p["type"]) if p else "",
                              foreground=TYPE_COLOR.get(p["type"], TEXT) if p else TEXT)
@@ -4796,6 +4814,25 @@ class App:
     def bump(self, key, delta):
         cur = self.counts()[key]
         self.vars[key].set(str(max(0, min(9999, cur + delta))))
+
+    def render_recent(self):
+        """Quick buttons for the clients with the newest entries."""
+        for w in self.recent_row.winfo_children():
+            w.destroy()
+        names = recent_clients(self.data, 3)
+        if not names:
+            return
+        ttk.Label(self.recent_row, text="Recent", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        for name in names:
+            b = button(self.recent_row, text=name if len(name) <= 9 else name[:8] + "\u2026",
+                       command=lambda n=name: self.pick_recent(n))
+            b.pack(side="left", padx=(0, 6))
+
+    def pick_recent(self, name):
+        if name in self.data and name != self.cur:
+            self.cur = name
+            self.reset_inputs()
+            self.refresh()
 
     def on_pick_client(self, _event=None):
         i = self.combo.current()

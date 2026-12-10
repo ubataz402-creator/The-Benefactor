@@ -83,5 +83,6 @@ run `python launder_app.pyw --classic` or set the environment variable `BENEFACT
 - **My Cut** (v1.28): a third sidebar tab that adds up the My take column of every entry across all clients, with a per-client breakdown and share of the total.
 - **v1.30**: a Refresh button in the header reloads the saved file; click a Scoreboard column heading to rank by it (new "Biggest deposit" ranking); fixed the border being covered on the right of the Ledger page.
 - **v1.31**: entry times are shown in 12-hour time with AM/PM (stored values are unchanged, so old entries convert automatically).
+- **v1.32**: the app opens on the client you used last, and a "Recent" row under the client picker has quick buttons for the three most recently used clients.
 
 - **Graphics** (v1.23): buttons, tiles, tick boxes and graph dots are now smooth anti-aliased pictures instead of jagged drawn shapes. If the pictures cannot load, the app falls back to the old drawn shapes.
