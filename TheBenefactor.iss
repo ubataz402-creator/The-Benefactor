@@ -4,7 +4,7 @@
 ; so installing, updating or uninstalling never touches your client data.
 
 #define AppName "The Benefactor"
-#define AppVersion "2.0"
+#define AppVersion "2.0.1"
 #define AppExe "The Benefactor.exe"
 
 [Setup]

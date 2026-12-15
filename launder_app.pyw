@@ -1018,7 +1018,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.0"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.0.1"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -2103,7 +2103,7 @@ def build_cut_scene(rows, tot, w, h):
     prims.append({"t": "text", "x": x0, "y": 46, "anchor": "w", "text": whole(tot["take"]),
                   "color": TEXT, "size": 28, "font": (MONO, 28)})
     prims.append({"t": "text", "x": x1, "y": 52, "anchor": "e",
-                  "text": f"{tot['n']} entries \u00b7 {tot['free']} free" if tot["n"] else "",
+                  "text": f"{tot.get('n', 0)} entries \u00b7 {tot.get('free', 0)} free" if tot.get("n") else "",
                   "color": MUTED, "size": 10, "font": (FONT, 10)})
     top, bh = 78, 16
     prims.append({"t": "rect", "x0": x0, "y0": top, "x1": x1, "y1": top + bh, "fill": mix(PANEL, "#ffffff", 0.05),
@@ -3143,7 +3143,7 @@ class App:
         wrap.pack(fill="both", expand=True)
         self.cut_sum = ttk.Label(cc, text="", style="Muted.TLabel")
         self.cut_sum.pack(anchor="w", pady=(8, 0))
-        self.cut_rows, self.cut_tot = [], {"sale": 0, "theirs": 0, "take": 0, "pct": 0}
+        self.cut_rows, self.cut_tot = [], {"n": 0, "free": 0, "sale": 0, "theirs": 0, "take": 0, "pct": 0}
 
     def render_cut(self):
         self.cut_dirty = False
