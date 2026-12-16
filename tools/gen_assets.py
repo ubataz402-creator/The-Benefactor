@@ -69,8 +69,8 @@ def glyph(d, name, cx, cy, col, wd=1.6):
 
 def nav(name, state):
     W, H = 168, 40
-    fills = {"n": PANEL, "h": HOVER, "a": ACTIVE}
-    im = canvas(W, H, PANEL)
+    fills = {"n": BG, "h": PANEL, "a": PANEL}
+    im = canvas(W, H, BG)
     if state != "n":
         box(im, 0, 0, W, H, 8, fills[state], LINE if state == "a" else None, 1)
     d = ImageDraw.Draw(im)
