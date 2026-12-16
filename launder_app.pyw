@@ -1019,7 +1019,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.2"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.3"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -1552,8 +1552,8 @@ def build_scene(series, w, h, selected=None):
         if x > ml and x + item_w > w - mr:
             x, row = ml, row + 1
         y = 14 + row * 18
-        prims.append({"t": "oval", "x": x + 5, "y": y, "r": 4.5, "fill": s["color"]})
-        prims.append({"t": "text", "x": x + 16, "y": y, "anchor": "w", "color": TEXT, "size": 9, "text": label})
+        prims.append({"t": "line", "pts": [(x, y), (x + 14, y)], "color": s["color"], "width": 2, "dash": None})
+        prims.append({"t": "text", "x": x + 20, "y": y, "anchor": "w", "color": TEXT, "size": 9, "text": label})
         x += item_w
     top = 14 + (row + 1) * 18 + 8
     left, right, bottom = ml, w - mr, h - mb
@@ -1578,45 +1578,36 @@ def build_scene(series, w, h, selected=None):
         return bottom - v / ymax * (bottom - top)
 
     prims.append({"t": "rect", "x0": left, "y0": top, "x1": right, "y1": bottom, "fill": PLOT_BG})
-    bands = 8 if right - left > 520 else 6
-    for i in range(0, bands, 2):
-        prims.append({"t": "rect", "x0": left + (right - left) * i / bands, "y0": top,
-                      "x1": left + (right - left) * (i + 1) / bands, "y1": bottom, "fill": PLOT_DARK})
     for tv in ticks:
         y = py(tv)
-        prims.append({"t": "line", "pts": [(left, y), (right, y)], "color": "#222a26" if tv else MUTED, "width": 1, "dash": None})
+        prims.append({"t": "line", "pts": [(left, y), (right, y)], "color": "#1f2622" if tv else LINE, "width": 1, "dash": None})
         prims.append({"t": "text", "x": left - 8, "y": y, "anchor": "e", "color": MUTED, "size": 9, "text": money_short(tv)})
     n = 5 if right - left > 520 else 3
     days = span / 86400
     fmt = "%b %d, %Y" if days > 180 else ("%b %d" if days >= 2 else "%b %d %I:%M %p")
     for i in range(n):
         t = t0 + (t1 - t0) * (i / (n - 1))
+        prims.append({"t": "line", "pts": [(px(t), top), (px(t), bottom)], "color": "#1b211e", "width": 1, "dash": None})
         prims.append({"t": "text", "x": px(t), "y": bottom + 8, "anchor": "n", "color": MUTED, "size": 9,
                       "text": t.strftime(fmt)})
 
+    # each client is a wire: it runs flat until a deposit, steps up at right angles, and ends in a terminal
     ordered = [s for s in series if s["name"] != selected] + [s for s in series if s["name"] == selected]
-    curves = {}
     for s in ordered:
         pts = [(px(t), py(v)) for t, v, _ in s["points"]]
-        curves[s["name"]] = smooth_curve(pts) if len(pts) >= 2 else pts
-    for s in ordered:                                  # soft fills first so no fill covers another line
-        if len(curves[s["name"]]) >= 2 and not s["dashed"]:
-            prims.extend(area_strips(curves[s["name"]], bottom, s["color"], 0.40 if s["name"] == selected else 0.30))
-    for s in ordered:
+        if not pts:
+            continue
+        path = [(pts[0][0], bottom), pts[0]]
+        for (x0_, y0_), (x1_, y1_) in zip(pts, pts[1:]):
+            path += [(x1_, y0_), (x1_, y1_)]
+        path.append((right, pts[-1][1]) if s["name"] == selected else pts[-1])
         thick = s["name"] == selected
-        c = curves[s["name"]]
-        if len(c) >= 2:
-            wd = 3.2 if thick else 2.2
-            if not s["dashed"]:                        # glow
-                prims.append({"t": "line", "pts": c, "color": mix(PLOT_BG, s["color"], 0.22), "width": wd + 6, "dash": None})
-                prims.append({"t": "line", "pts": c, "color": mix(PLOT_BG, s["color"], 0.5), "width": wd + 3, "dash": None})
-            prims.append({"t": "line", "pts": c, "color": s["color"], "width": wd,
-                          "dash": (5, 4) if s["dashed"] else None})
+        prims.append({"t": "line", "pts": path, "color": s["color"] if (thick or not selected) else mix(PLOT_BG, s["color"], 0.8),
+                      "width": 2 if thick else 1.4, "dash": (5, 4) if s["dashed"] else None})
     for s in ordered:
-        r = 4.5 if s["name"] == selected else 3.5
+        r = 3.5 if s["name"] == selected else 2.8
         for (t, v, d) in s["points"]:
-            prims.append({"t": "oval", "x": px(t), "y": py(v), "r": r, "fill": s["color"]})
-            prims.append({"t": "shine", "x": px(t) - r * 0.3, "y": py(v) - r * 0.35, "r": r * 0.38, "fill": tint(s["color"], 0.6)})
+            prims.append({"t": "node", "x": px(t), "y": py(v), "r": r, "color": s["color"]})
             hits.append((px(t), py(v), f"{s['name']}\n{t.strftime('%b %d, %I:%M %p')}\n+{whole(d)}  \u2192  {whole(v)} total"))
     return prims, hits
 
@@ -1650,7 +1641,7 @@ def paint_scene(cv, prims):
         elif p["t"] == "line":
             flat = [c for pt in p["pts"] for c in pt]
             if len(flat) >= 4:
-                cv.create_line(*flat, fill=p["color"], width=p["width"])
+                cv.create_line(*flat, fill=p["color"], width=p["width"], dash=p.get("dash"))
         elif p["t"] == "text":
             cv.create_text(p["x"], p["y"], text=p["text"], fill=p["color"], anchor=p.get("anchor", "center"),
                            font=p.get("font") or (SERIF, p["size"]))
@@ -1660,7 +1651,6 @@ def paint_scene(cv, prims):
 TIERS = [(100000, "Legend", "#c58be0"), (40000, "Platinum", "#7fd6d0"), (15000, "Gold", "#d4a94f"),
          (5000, "Silver", "#b8c4c0"), (0, "Bronze", "#c98a5a")]       # by total deposited
 SCORE_METRICS = ["Total deposited", "Overall score", "Deposits", "Average deposit", "Biggest deposit", "Frequency"]
-MEDALS = {1: "#f0cd7a", 2: "#c9d3d0", 3: "#d99a66"}
 
 
 def tier_for(total):
@@ -1748,34 +1738,42 @@ def ago_text(days):
     return f"{d} day{'' if d == 1 else 's'} ago"
 
 
-def build_podium(rows, w, h, metric):
-    """Gold / silver / bronze podium for the top three."""
+def metric_value(row, metric):
+    return {"Total deposited": row["total"], "Overall score": row["score"], "Deposits": row["n"],
+            "Average deposit": row["avg"], "Biggest deposit": row["big"],
+            "Frequency": row["per_week"]}.get(metric, row["total"])
+
+
+def build_ranking(rows, w, h, metric):
+    """A ranked bar chart: one thin bar per client for the chosen measure; the leader is brass."""
     prims = []
-    base = h - 12
-    prims.append({"t": "line", "pts": [(14, base), (w - 14, base)], "color": LINE, "width": 1})
-    top3 = rows[:3]
-    if not top3 or w < 260 or h < 150:
+    if not rows or w < 320 or h < 80:
         return prims
-    avail = h - 86
-    gap = min(200, w / 4)
-    bw = min(150, gap - 16)
-    spots = {1: (w / 2, 1.0), 2: (w / 2 - gap, 0.72), 3: (w / 2 + gap, 0.54)}
-    for r in top3:
-        cx, frac = spots[r["rank"]]
-        col = MEDALS[r["rank"]]
-        bh = avail * frac
-        top = base - bh
-        prims.append({"t": "rect", "x0": cx - bw / 2, "y0": top, "x1": cx + bw / 2, "y1": base,
-                      "fill": mix(PANEL, col, 0.22), "outline": col})
-        prims.append({"t": "text", "x": cx, "y": top + min(34, bh / 2), "text": str(r["rank"]), "color": col,
-                      "size": 26, "font": (SERIF, 26)})
-        prims.append({"t": "text", "x": cx, "y": top - 38, "text": r["name"], "color": TEXT,
-                      "size": 12, "font": (SEMI, 12)})
-        prims.append({"t": "text", "x": cx, "y": top - 18, "text": metric_text(r, metric), "color": GOLD2,
-                      "size": 11, "font": (FONT, 11)})
-        if bh > 70:
-            prims.append({"t": "text", "x": cx, "y": base - 16, "text": r["tier"], "color": r["tier_color"],
-                          "size": 9, "font": (SEMI, 9)})
+    x0, x1 = 8, w - 8
+    prims.append({"t": "text", "x": x0, "y": 12, "anchor": "w", "text": f"Ranked by {metric.lower()}",
+                  "color": MUTED, "size": 10, "font": (FONT, 10)})
+    row_h = 26
+    n = max(0, min(len(rows), int((h - 30) // row_h)))
+    label_w, value_w = 190, 130
+    bx0, bx1 = x0 + label_w, x1 - value_w
+    top = max([metric_value(r, metric) for r in rows[:n]] + [0])
+    y = 30
+    for r in rows[:n]:
+        cy = y + row_h / 2
+        lead = r["rank"] == 1
+        prims.append({"t": "text", "x": x0, "y": cy, "anchor": "w", "text": f"{r['rank']}", "color": MUTED,
+                      "size": 10, "font": (MONO, 10)})
+        prims.append({"t": "text", "x": x0 + 26, "y": cy, "anchor": "w", "text": r["name"][:20],
+                      "color": TEXT, "size": 10, "font": (SEMI if lead else FONT, 10)})
+        prims.append({"t": "rect", "x0": bx0, "y0": cy - 5, "x1": bx1, "y1": cy + 5,
+                      "fill": mix(PANEL, "#ffffff", 0.05), "outline": ""})
+        val = metric_value(r, metric)
+        if top > 0 and val > 0 and bx1 > bx0 + 20:
+            prims.append({"t": "rect", "x0": bx0, "y0": cy - 5, "x1": bx0 + (bx1 - bx0) * val / top,
+                          "y1": cy + 5, "fill": GOLD if lead else "#6b766f", "outline": ""})
+        prims.append({"t": "text", "x": x1, "y": cy, "anchor": "e", "text": metric_text(r, metric),
+                      "color": TEXT, "size": 10, "font": (MONO, 10)})
+        y += row_h
     return prims
 
 
@@ -2819,10 +2817,24 @@ class App:
         self.score_page = ttk.Frame(self.root)
         self.score_page.grid(row=1, column=1, columnspan=2, sticky="nsew", padx=(20, MARGIN), pady=(0, 6))
         self.score_dirty = True
-        self.score_page.rowconfigure(0, weight=1)
+        self.score_page.rowconfigure(1, weight=1)
         self.score_page.columnconfigure(0, weight=1)
-        sc = self.card(self.score_page, "Scoreboard")
-        sc.grid(row=0, column=0, sticky="nsew")
+        strip = ttk.Frame(self.score_page)
+        strip.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        self.kpi_vals, self.kpi_subs = [], []
+        for i, name in enumerate(("Clients", "Deposits", "Total deposited", "Top client")):
+            strip.columnconfigure(i, weight=1, uniform="kpi")
+            cell = ttk.Frame(strip, style="Bubble.TFrame", padding=(16, 12))
+            cell.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0 if i == 3 else 6))
+            ttk.Label(cell, text=name, style="Muted.TLabel").pack(anchor="w")
+            val = ttk.Label(cell, text="\u2014", style="Stat.TLabel")
+            val.pack(anchor="w", pady=(2, 0))
+            sub = ttk.Label(cell, text=" ", style="Muted.TLabel")
+            sub.pack(anchor="w")
+            self.kpi_vals.append(val)
+            self.kpi_subs.append(sub)
+        sc = self.card(self.score_page, "Client ranking")
+        sc.grid(row=1, column=0, sticky="nsew")
         ctl = ttk.Frame(sc, style="Card.TFrame")
         ctl.pack(fill="x", pady=(0, 6))
         ttk.Label(ctl, text="Rank clients by", style="Card.TLabel").pack(side="left")
@@ -2830,21 +2842,20 @@ class App:
         mc = ttk.Combobox(ctl, textvariable=self.score_metric, values=SCORE_METRICS, state="readonly", width=16)
         mc.pack(side="left", padx=(8, 16))
         mc.bind("<<ComboboxSelected>>", self.on_score_metric)
-        ttk.Label(ctl, text="A deposit is an entry, counted at the VIP / Regular price.  Double-click a client to open them.",
+        ttk.Label(ctl, text="A deposit is an entry at the VIP / Regular price. Click a heading to rank by it, double-click a client to open.",
                   style="Muted.TLabel").pack(side="left")
-        self.podium = tk.Canvas(sc, bg=PANEL, highlightthickness=0, height=210)
+        self.podium = tk.Canvas(sc, bg=PANEL, highlightthickness=0, height=224)
         self.podium.pack(fill="x", pady=(0, 8))
         self._podium_job = None
         self._podium_size = None
         self.podium.bind("<Configure>", self.on_podium_resize)
         cols = [("rank", "#", 44, "center"), ("client", "Client", 150, "w"), ("tier", "Tier", 84, "w"),
-                ("n", "Deposits", 70, "e"), ("total", "Total deposited", 118, "e"), ("avg", "Avg deposit", 100, "e"),
+                ("n", "Deposits", 70, "e"), ("total", "Total deposited", 118, "e"), ("share", "Share", 60, "e"),
+                ("avg", "Avg deposit", 100, "e"),
                 ("big", "Biggest", 96, "e"), ("freq", "How often", 118, "e"), ("last", "Last deposit", 100, "e"),
                 ("score", "Score", 60, "e")]
         wrap, self.score_tree = self.make_tree(sc, cols, 7)
         wrap.pack(fill="both", expand=True)
-        for rank, col in MEDALS.items():
-            self.score_tree.tag_configure(f"r{rank}", foreground=col)
         for cid, metric in (("total", "Total deposited"), ("n", "Deposits"), ("avg", "Average deposit"),
                             ("big", "Biggest deposit"), ("freq", "Frequency"), ("score", "Overall score")):
             self.score_tree.heading(cid, command=lambda m=metric: self.on_score_sort(m))
@@ -2947,10 +2958,11 @@ class App:
         rows = build_scoreboard(self.data, self.score_metric.get(), datetime.now())
         self.score_rows = rows
         self.clear(self.score_tree)
+        grand = sum(r["total"] for r in rows)
         for r in rows:
-            self.score_tree.insert("", "end", iid=f"s{r['name']}", tags=(f"r{r['rank']}",) if r["rank"] <= 3 else (),
-                                   values=(r["rank"], r["name"], r["tier"], r["n"],
+            self.score_tree.insert("", "end", iid=f"s{r['name']}", values=(r["rank"], r["name"], r["tier"], r["n"],
                                            whole(r["total"]) if r["n"] else "\u2014",
+                                           f"{100 * r['total'] / grand:.0f}%" if grand else "\u2014",
                                            whole(r["avg"]) if r["n"] else "\u2014",
                                            whole(r["big"]) if r["n"] else "\u2014",
                                            gap_text(r["gap"]), ago_text(r["since"]), r["score"]))
@@ -2959,6 +2971,14 @@ class App:
         self.score_sum.configure(text=(f"{len(rows)} clients  \u00b7  {deposits} deposits  \u00b7  {whole(total)} deposited"
                                        f"  \u00b7  {whole(total / deposits) if deposits else '$0'} average deposit")
                                  if rows else "No clients yet.")
+        lead = rows[0] if rows else None
+        kpis = [(str(len(rows)), f"{sum(1 for r in rows if r['n'])} active" if rows else " "),
+                (str(deposits), f"{deposits / len(rows):.1f} per client" if rows else " "),
+                (whole(total), f"{whole(total / deposits)} average deposit" if deposits else " "),
+                (lead["name"] if lead else "\u2014", metric_text(lead, self.score_metric.get()) if lead else " ")]
+        for lv, ls, (v, sub) in zip(self.kpi_vals, self.kpi_subs, kpis):
+            lv.configure(text=v)
+            ls.configure(text=sub)
         self._podium_size = None
         self.draw_podium()
 
@@ -2976,7 +2996,7 @@ class App:
         if w < 50 or h < 50:
             return
         self._podium_size = (w, h)
-        paint_scene(cv, build_podium(self.score_rows, w, h, self.score_metric.get()))
+        paint_scene(cv, build_ranking(self.score_rows, w, h, self.score_metric.get()))
 
     def on_score_sort(self, metric):
         self.score_metric.set(metric)
@@ -3070,7 +3090,7 @@ class App:
         for p in prims:
             if p["t"] == "line":
                 flat = [c for pt in p["pts"] for c in pt]
-                opts = {"fill": p["color"], "width": p["width"], "capstyle": "round", "joinstyle": "round"}
+                opts = {"fill": p["color"], "width": p["width"], "capstyle": "butt", "joinstyle": "miter"}
                 if p["dash"]:
                     opts["dash"] = p["dash"]
                 cv.create_line(*flat, **opts)
@@ -3079,6 +3099,9 @@ class App:
                 cv.create_polygon(*flat, fill=p["fill"], outline="")
             elif p["t"] == "rect":
                 cv.create_rectangle(p["x0"], p["y0"], p["x1"], p["y1"], fill=p["fill"], outline="")
+            elif p["t"] == "node":
+                r = p["r"]
+                cv.create_oval(p["x"] - r, p["y"] - r, p["x"] + r, p["y"] + r, fill=PLOT_BG, outline=p["color"], width=1.5)
             elif p["t"] == "oval":
                 r = p["r"]
                 dot = sprite(f"dot_{p['fill'].lstrip('#')}_{'b' if r > 4 else 's'}")
@@ -3110,7 +3133,7 @@ class App:
         tid = cv.create_text(x + 12, y - 12, text=text, anchor="sw", fill=TEXT, font=(FONT, 9),
                              justify="left", tags="tip")
         x0, y0, x1, y1 = cv.bbox(tid)
-        rid = cv.create_rectangle(x0 - 7, y0 - 5, x1 + 7, y1 + 5, fill=PANEL2, outline=GOLD, tags="tip")
+        rid = cv.create_rectangle(x0 - 7, y0 - 5, x1 + 7, y1 + 5, fill=PANEL2, outline=LINE, tags="tip")
         cv.tag_lower(rid, tid)
         dx = min(0, cv.winfo_width() - 6 - (x1 + 7))   # keep the tooltip inside the chart
         dy = max(0, 6 - (y0 - 5))
