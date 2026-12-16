@@ -1019,7 +1019,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.3"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.4"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -1383,6 +1383,23 @@ def parse_when(text):
         return datetime.strptime(text, "%Y-%m-%d %H:%M")
     except (ValueError, TypeError):
         return None
+
+
+TIMER_MIN, TIMER_MAX, TIMER_DEFAULT = 60, 99 * 3600, 3600
+
+
+def clamp_timer(secs):
+    """Timer lengths are whole seconds between 1 minute and 99 hours."""
+    try:
+        return max(TIMER_MIN, min(TIMER_MAX, int(secs)))
+    except (TypeError, ValueError):
+        return TIMER_DEFAULT
+
+
+def fmt_clock(secs):
+    """Seconds as HH:MM:SS (a partly used second counts as a whole one, so 0:00:00 means finished)."""
+    secs = max(0, int(math.ceil(secs)))
+    return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}:{secs % 60:02d}"
 
 
 def recent_clients(data, n=3):
@@ -1876,12 +1893,14 @@ TILE_GLYPHS = {"history": "clock", "clients": "people", "progress": "chart", "no
 
 def load_settings(path):
     """Small app settings kept beside the client data. Anything unreadable falls back to the defaults."""
-    out = {"start_screen": True, "score_metric": SCORE_METRICS[0]}
+    out = {"start_screen": True, "score_metric": SCORE_METRICS[0], "timer_secs": TIMER_DEFAULT}
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict) and isinstance(data.get("start_screen"), bool):
             out["start_screen"] = data["start_screen"]
+        if isinstance(data, dict) and "timer_secs" in data:
+            out["timer_secs"] = clamp_timer(data["timer_secs"])
         if isinstance(data, dict) and data.get("score_metric") in SCORE_METRICS:
             out["score_metric"] = data["score_metric"]
     except (OSError, ValueError):
@@ -2358,6 +2377,8 @@ class App:
         self.settings_file = os.path.join(os.path.dirname(os.path.abspath(path)), "settings.json")
         self.settings = load_settings(self.settings_file)
         self.score_metric.set(self.settings["score_metric"])
+        self.timer_total = self.timer_left = self.settings["timer_secs"]
+        self.timer_show()
         self.score_dirty = True
         self.start = None
         if self.settings["start_screen"]:
@@ -2608,6 +2629,7 @@ class App:
             tile = NavTile(side, title, "", glyph, lambda k=key: self.show_page(k))
             tile.pack(pady=(0, 4))
             self.nav[key] = tile
+        self.build_timer(side)
         # both pages sit in the same grid cell and switching just raises one: no re-layout, no redraws
         self.ledger_page = ttk.Frame(root)
         self.ledger_page.grid(row=1, column=1, columnspan=2, sticky="nsew", padx=(0, MARGIN), pady=(0, 6))
@@ -3263,6 +3285,132 @@ class App:
             self.notes_state.configure(text="")
             self.notes_text.configure(state="disabled")
         self.notes_btn.state(["!disabled" if p else "disabled"])
+
+    # ----- hour timer -----
+
+    def build_timer(self, side):
+        """A countdown in the sidebar. The length is adjustable and remembered; it keeps running on every page."""
+        self.timer_total = self.timer_left = TIMER_DEFAULT
+        self.timer_running = False
+        self.timer_end = 0.0
+        self.timer_job = self.timer_flash_job = None
+        card = ttk.Frame(side, style="Bubble.TFrame", padding=(10, 12))
+        card.pack(fill="x", pady=(20, 0))
+        ttk.Label(card, text="Timer", style="Head.TLabel").pack(anchor="w")
+        self.timer_lbl = ttk.Label(card, text=fmt_clock(TIMER_DEFAULT), style="Stat.TLabel")
+        self.timer_lbl.pack(anchor="w", pady=(6, 0))
+        self.timer_sub = ttk.Label(card, text="Set for 1 h", style="Muted.TLabel")
+        self.timer_sub.pack(anchor="w", pady=(0, 8))
+        grid = ttk.Frame(card, style="Card.TFrame")
+        grid.pack(anchor="w")
+        for i, (text, delta) in enumerate((("\u22121 h", -3600), ("+1 h", 3600), ("\u22125 min", -300), ("+5 min", 300))):
+            b = button(grid, text=text, style="Danger.TButton", command=lambda d=delta: self.timer_adjust(d))
+            b.grid(row=i // 2, column=i % 2, padx=(0, 8 if i % 2 == 0 else 0), pady=(0, 8))
+        row = ttk.Frame(card, style="Card.TFrame")
+        row.pack(anchor="w")
+        self.timer_go = button(row, text="Start", style="Accent.TButton", command=self.timer_toggle)
+        self.timer_go.pack(side="left", padx=(0, 8))
+        button(row, text="Reset", style="Danger.TButton", command=self.timer_reset).pack(side="left")
+
+    def timer_show(self):
+        """Redraw the clock, the caption and the window title."""
+        left = self.timer_left
+        self.timer_lbl.configure(text=fmt_clock(left))
+        h, m = divmod(self.timer_total // 60, 60)
+        length = " ".join(x for x in (f"{h} h" if h else "", f"{m} min" if m else "") if x)
+        if self.timer_running:
+            self.timer_sub.configure(text=f"Running  \u00b7  {length}")
+        elif left <= 0:
+            self.timer_sub.configure(text="Time is up")
+        elif left < self.timer_total:
+            self.timer_sub.configure(text=f"Paused  \u00b7  {length}")
+        else:
+            self.timer_sub.configure(text=f"Set for {length}")
+        self.timer_go.configure(text="Pause" if self.timer_running else "Start")
+        base = f"The Benefactor  v{APP_VERSION}"
+        self.root.title(f"{fmt_clock(left)}  \u00b7  {base}" if (self.timer_running or left <= 0) else base)
+
+    def timer_adjust(self, delta):
+        new_total = clamp_timer(self.timer_total + delta)
+        change = new_total - self.timer_total
+        fresh = not self.timer_running and self.timer_left == self.timer_total
+        self.timer_total = new_total
+        if fresh or self.timer_left <= 0:
+            self.timer_left = new_total
+            self.timer_stop_flash()
+        else:                                          # already counting down: move the time that is left too
+            self.timer_left = max(1, self.timer_left + change)
+            if self.timer_running:
+                self.timer_end = time.monotonic() + self.timer_left
+        self.settings["timer_secs"] = new_total
+        save_settings(self.settings_file, self.settings)
+        self.timer_show()
+
+    def timer_toggle(self):
+        if self.timer_running:
+            self.timer_left = max(0.0, self.timer_end - time.monotonic())
+            self.timer_running = False
+            self.timer_show()
+            return
+        self.timer_stop_flash()
+        if self.timer_left <= 0:
+            self.timer_left = self.timer_total
+        self.timer_end = time.monotonic() + self.timer_left
+        self.timer_running = True
+        self.timer_show()
+        self.timer_tick()
+
+    def timer_reset(self):
+        self.timer_running = False
+        self.timer_stop_flash()
+        self.timer_left = self.timer_total
+        self.timer_show()
+
+    def timer_tick(self):
+        if self.timer_job:
+            self.root.after_cancel(self.timer_job)
+            self.timer_job = None
+        if not self.timer_running:
+            return
+        self.timer_left = max(0.0, self.timer_end - time.monotonic())
+        if self.timer_left <= 0:
+            self.timer_running = False
+            self.timer_show()
+            self.timer_alarm()
+            return
+        self.timer_show()
+        self.timer_job = self.root.after(250, self.timer_tick)
+
+    def timer_alarm(self):
+        """Beep three times (off the window thread) and flash the clock until it is reset or restarted."""
+        def beeps():
+            try:
+                import winsound
+                for _ in range(3):
+                    winsound.Beep(880, 350)
+                    time.sleep(0.15)
+            except Exception:
+                pass
+        threading.Thread(target=beeps, daemon=True).start()
+        try:
+            self.root.bell()
+        except tk.TclError:
+            pass
+        self.timer_flash(0)
+
+    def timer_flash(self, n):
+        self.timer_lbl.configure(foreground=GOLD2 if n % 2 == 0 else TEXT)
+        if n < 21:
+            self.timer_flash_job = self.root.after(500, lambda: self.timer_flash(n + 1))
+        else:
+            self.timer_flash_job = None
+            self.timer_lbl.configure(foreground=GOLD2)
+
+    def timer_stop_flash(self):
+        if self.timer_flash_job:
+            self.root.after_cancel(self.timer_flash_job)
+            self.timer_flash_job = None
+        self.timer_lbl.configure(foreground=TEXT)
 
     def on_close(self):
         try:
