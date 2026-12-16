@@ -1019,7 +1019,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.4"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.5"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -1893,12 +1893,14 @@ TILE_GLYPHS = {"history": "clock", "clients": "people", "progress": "chart", "no
 
 def load_settings(path):
     """Small app settings kept beside the client data. Anything unreadable falls back to the defaults."""
-    out = {"start_screen": True, "score_metric": SCORE_METRICS[0], "timer_secs": TIMER_DEFAULT}
+    out = {"start_screen": True, "score_metric": SCORE_METRICS[0], "timer_secs": TIMER_DEFAULT, "timer_on_save": True}
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict) and isinstance(data.get("start_screen"), bool):
             out["start_screen"] = data["start_screen"]
+        if isinstance(data, dict) and isinstance(data.get("timer_on_save"), bool):
+            out["timer_on_save"] = data["timer_on_save"]
         if isinstance(data, dict) and "timer_secs" in data:
             out["timer_secs"] = clamp_timer(data["timer_secs"])
         if isinstance(data, dict) and data.get("score_metric") in SCORE_METRICS:
@@ -2378,6 +2380,7 @@ class App:
         self.settings = load_settings(self.settings_file)
         self.score_metric.set(self.settings["score_metric"])
         self.timer_total = self.timer_left = self.settings["timer_secs"]
+        self.timer_on_save.set(self.settings["timer_on_save"])
         self.timer_show()
         self.score_dirty = True
         self.start = None
@@ -3308,6 +3311,8 @@ class App:
             b.grid(row=i // 2, column=i % 2, padx=(0, 8 if i % 2 == 0 else 0), pady=(0, 8))
         row = ttk.Frame(card, style="Card.TFrame")
         row.pack(anchor="w")
+        self.timer_on_save = tk.BooleanVar(value=True)
+        checkbox(card, "Start on save", self.timer_on_save, self.timer_save_pref).pack(anchor="w", pady=(0, 8), before=row)
         self.timer_go = button(row, text="Start", style="Accent.TButton", command=self.timer_toggle)
         self.timer_go.pack(side="left", padx=(0, 8))
         button(row, text="Reset", style="Danger.TButton", command=self.timer_reset).pack(side="left")
@@ -3355,6 +3360,19 @@ class App:
         self.timer_stop_flash()
         if self.timer_left <= 0:
             self.timer_left = self.timer_total
+        self.timer_end = time.monotonic() + self.timer_left
+        self.timer_running = True
+        self.timer_show()
+        self.timer_tick()
+
+    def timer_save_pref(self):
+        self.settings["timer_on_save"] = bool(self.timer_on_save.get())
+        save_settings(self.settings_file, self.settings)
+
+    def timer_restart(self):
+        """A new entry was saved: count the full length down from the top."""
+        self.timer_stop_flash()
+        self.timer_left = self.timer_total
         self.timer_end = time.monotonic() + self.timer_left
         self.timer_running = True
         self.timer_show()
@@ -3897,6 +3915,8 @@ class App:
             })
             msg = f"Saved for {name}"
         self.write(data)
+        if self.edit_idx is None and self.timer_on_save.get():
+            self.timer_restart()                 # a finished entry starts the clock
         self.reset_inputs()          # empty and ready for the next entry
         self.refresh()
         self.say(f"{msg} - free laundry, no cut taken." if free else f"{msg} - your take {L.money(sale - cut)}.")

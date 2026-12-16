@@ -88,6 +88,7 @@ run `python launder_app.pyw --classic` or set the environment variable `BENEFACT
 - **v2.2**: cleaner, more modern layout: no frame or header card, flat sidebar, four stat cells (lifetime my take, entries, average, last entry) above the entry table, thin scrollbars.
 - **v2.3**: Progress graph drawn as thin wire traces with terminals (flat between deposits, right-angle steps); Scoreboard is now four figures, a ranked bar chart and a table with a share column, instead of the podium.
 - **v2.4**: an adjustable countdown timer in the sidebar (default 1 h, change it in 1 h / 5 min steps; the length is remembered). The time shows in the window title while it runs, and it beeps and flashes when it ends.
+- **v2.5**: saving a new entry starts the timer from the top (tick "Start on save" in the timer box to turn that off). Editing an old entry does not start it.
 - **v1.32**: the app opens on the client you used last, and a "Recent" row under the client picker has quick buttons for the three most recently used clients.
 
 - **Graphics** (v1.23): buttons, tiles, tick boxes and graph dots are now smooth anti-aliased pictures instead of jagged drawn shapes. If the pictures cannot load, the app falls back to the old drawn shapes.
