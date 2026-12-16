@@ -89,6 +89,7 @@ run `python launder_app.pyw --classic` or set the environment variable `BENEFACT
 - **v2.3**: Progress graph drawn as thin wire traces with terminals (flat between deposits, right-angle steps); Scoreboard is now four figures, a ranked bar chart and a table with a share column, instead of the podium.
 - **v2.4**: an adjustable countdown timer in the sidebar (default 1 h, change it in 1 h / 5 min steps; the length is remembered). The time shows in the window title while it runs, and it beeps and flashes when it ends.
 - **v2.5**: saving a new entry starts the timer from the top (tick "Start on save" in the timer box to turn that off). Editing an old entry does not start it.
+- **v2.6**: the timer notifies you when it ends even if the window is closed: starting it launches a small hidden helper that waits and shows a Windows notification (plus three beeps). Reopening the app picks a running timer back up. "Test alert" checks that notifications reach you. Full-screen games can hide Windows toasts (Focus Assist), so the beeps are the backup.
 - **v1.32**: the app opens on the client you used last, and a "Recent" row under the client picker has quick buttons for the three most recently used clients.
 
 - **Graphics** (v1.23): buttons, tiles, tick boxes and graph dots are now smooth anti-aliased pictures instead of jagged drawn shapes. If the pictures cannot load, the app falls back to the old drawn shapes.

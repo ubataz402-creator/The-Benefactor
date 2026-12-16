@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -1019,7 +1020,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.5"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.6"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
@@ -1893,7 +1894,7 @@ TILE_GLYPHS = {"history": "clock", "clients": "people", "progress": "chart", "no
 
 def load_settings(path):
     """Small app settings kept beside the client data. Anything unreadable falls back to the defaults."""
-    out = {"start_screen": True, "score_metric": SCORE_METRICS[0], "timer_secs": TIMER_DEFAULT, "timer_on_save": True}
+    out = {"start_screen": True, "score_metric": SCORE_METRICS[0], "timer_secs": TIMER_DEFAULT, "timer_on_save": True, "timer_end": None}
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -1901,6 +1902,8 @@ def load_settings(path):
             out["start_screen"] = data["start_screen"]
         if isinstance(data, dict) and isinstance(data.get("timer_on_save"), bool):
             out["timer_on_save"] = data["timer_on_save"]
+        if isinstance(data, dict) and isinstance(data.get("timer_end"), (int, float)) and data["timer_end"] > 0:
+            out["timer_end"] = float(data["timer_end"])
         if isinstance(data, dict) and "timer_secs" in data:
             out["timer_secs"] = clamp_timer(data["timer_secs"])
         if isinstance(data, dict) and data.get("score_metric") in SCORE_METRICS:
@@ -1908,6 +1911,100 @@ def load_settings(path):
     except (OSError, ValueError):
         pass
     return out
+
+
+# ---------- timer notification that works with the window closed ----------
+def notify_done(title="The Benefactor", text="Timer finished"):
+    """A Windows toast (shown through PowerShell's own app id so Windows accepts it), three beeps, and a
+    pop-up box if the toast could not be shown. Quietly does nothing on other systems."""
+    if os.name != "nt":
+        return False
+    shown = False
+    try:
+        ps = ("$null=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];"
+              "$x=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent("
+              "[Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+              "$n=$x.GetElementsByTagName('text');"
+              f"$n.Item(0).AppendChild($x.CreateTextNode('{title}'))|Out-Null;"
+              f"$n.Item(1).AppendChild($x.CreateTextNode('{text}'))|Out-Null;"
+              "$t=[Windows.UI.Notifications.ToastNotification]::new($x);"
+              "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
+              "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)")
+        done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps],
+                              creationflags=0x08000000, timeout=30, capture_output=True)
+        shown = done.returncode == 0
+    except Exception:
+        shown = False
+    try:
+        import winsound
+        for _ in range(3):
+            winsound.Beep(880, 350)
+            time.sleep(0.15)
+    except Exception:
+        pass
+    if not shown:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, text, title, 0x40 | 0x40000 | 0x10000)   # info icon, topmost
+        except Exception:
+            pass
+    return shown
+
+
+def timer_end_in_file(path):
+    """The timer end time stored in settings.json, or None (read raw so nothing is filtered out)."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            value = json.load(fh).get("timer_end")
+        return float(value) if isinstance(value, (int, float)) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def run_notifier(epoch, settings_path):
+    """Background helper started when the timer starts. It waits for the end time and then notifies,
+    unless the timer was paused, reset, changed or already handled by the open window."""
+    checked = 0.0
+    while time.time() < epoch + 1.5:
+        if time.time() - checked >= 20:
+            checked = time.time()
+            end = timer_end_in_file(settings_path)
+            if end is None or abs(end - epoch) > 1:
+                return                                  # cancelled: stop waiting
+        time.sleep(1)
+    end = timer_end_in_file(settings_path)
+    if end is None or abs(end - epoch) > 1:
+        return                                          # the open window already told you
+    try:                                                # mark it handled so the window opens as finished
+        with open(settings_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["timer_end"] = None
+        with open(settings_path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        os.replace(settings_path + ".tmp", settings_path)
+    except (OSError, ValueError):
+        pass
+    notify_done()
+
+
+def spawn_notifier(epoch, settings_path):
+    """Start the helper as its own hidden process, so it outlives the window. Returns the process or None."""
+    if os.name != "nt":
+        return None
+    try:
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable]
+        else:
+            exe = sys.executable
+            pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
+            cmd = [pyw if os.path.exists(pyw) else exe, os.path.abspath(__file__)]
+        cmd += ["--notify", repr(float(epoch)), "--settings", settings_path]
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")     # the packaged exe must unpack itself again
+        return subprocess.Popen(cmd, creationflags=0x00000008 | 0x00000200 | 0x08000000, env=env,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                close_fds=True)
+    except Exception:
+        return None
 
 
 def save_settings(path, settings):
@@ -2382,6 +2479,7 @@ class App:
         self.timer_total = self.timer_left = self.settings["timer_secs"]
         self.timer_on_save.set(self.settings["timer_on_save"])
         self.timer_show()
+        self.timer_resume()
         self.score_dirty = True
         self.start = None
         if self.settings["start_screen"]:
@@ -3296,7 +3394,7 @@ class App:
         self.timer_total = self.timer_left = TIMER_DEFAULT
         self.timer_running = False
         self.timer_end = 0.0
-        self.timer_job = self.timer_flash_job = None
+        self.timer_job = self.timer_flash_job = self.timer_proc = None
         card = ttk.Frame(side, style="Bubble.TFrame", padding=(10, 12))
         card.pack(fill="x", pady=(20, 0))
         ttk.Label(card, text="Timer", style="Head.TLabel").pack(anchor="w")
@@ -3316,6 +3414,9 @@ class App:
         self.timer_go = button(row, text="Start", style="Accent.TButton", command=self.timer_toggle)
         self.timer_go.pack(side="left", padx=(0, 8))
         button(row, text="Reset", style="Danger.TButton", command=self.timer_reset).pack(side="left")
+        button(card, text="Test alert", style="Danger.TButton",
+               command=lambda: threading.Thread(target=notify_done, args=("The Benefactor", "Test alert, the timer will notify you like this"),
+                                                daemon=True).start()).pack(anchor="w", pady=(8, 0))
 
     def timer_show(self):
         """Redraw the clock, the caption and the window title."""
@@ -3348,13 +3449,14 @@ class App:
             if self.timer_running:
                 self.timer_end = time.monotonic() + self.timer_left
         self.settings["timer_secs"] = new_total
-        save_settings(self.settings_file, self.settings)
+        self.timer_persist()
         self.timer_show()
 
     def timer_toggle(self):
         if self.timer_running:
             self.timer_left = max(0.0, self.timer_end - time.monotonic())
             self.timer_running = False
+            self.timer_persist()
             self.timer_show()
             return
         self.timer_stop_flash()
@@ -3362,6 +3464,7 @@ class App:
             self.timer_left = self.timer_total
         self.timer_end = time.monotonic() + self.timer_left
         self.timer_running = True
+        self.timer_persist()
         self.timer_show()
         self.timer_tick()
 
@@ -3375,6 +3478,7 @@ class App:
         self.timer_left = self.timer_total
         self.timer_end = time.monotonic() + self.timer_left
         self.timer_running = True
+        self.timer_persist()
         self.timer_show()
         self.timer_tick()
 
@@ -3382,7 +3486,43 @@ class App:
         self.timer_running = False
         self.timer_stop_flash()
         self.timer_left = self.timer_total
+        self.timer_persist()
         self.timer_show()
+
+    def timer_persist(self):
+        """Remember the end time on disk and keep one background helper waiting for it, so the
+        notification still arrives if the window is closed."""
+        if self.timer_proc is not None:
+            try:
+                if self.timer_proc.poll() is None:
+                    self.timer_proc.terminate()
+            except OSError:
+                pass
+            self.timer_proc = None
+        epoch = time.time() + max(0.0, self.timer_end - time.monotonic()) if self.timer_running else None
+        self.settings["timer_end"] = epoch
+        save_settings(self.settings_file, self.settings)
+        if epoch:
+            self.timer_proc = spawn_notifier(epoch, self.settings_file)
+
+    def timer_resume(self):
+        """On start-up: carry on with a timer that was running when the window was closed."""
+        end = self.settings.get("timer_end")
+        if not end:
+            return
+        left = end - time.time()
+        if left > 0:
+            self.timer_left = left
+            self.timer_end = time.monotonic() + left
+            self.timer_running = True                  # the helper from the earlier session is still waiting
+            self.timer_show()
+            self.timer_tick()
+        else:                                          # it ended while the window was closed
+            self.timer_left = 0.0
+            self.settings["timer_end"] = None
+            save_settings(self.settings_file, self.settings)
+            self.timer_show()
+            self.timer_flash(0)
 
     def timer_tick(self):
         if self.timer_job:
@@ -3393,6 +3533,7 @@ class App:
         self.timer_left = max(0.0, self.timer_end - time.monotonic())
         if self.timer_left <= 0:
             self.timer_running = False
+            self.timer_persist()
             self.timer_show()
             self.timer_alarm()
             return
@@ -3400,16 +3541,8 @@ class App:
         self.timer_job = self.root.after(250, self.timer_tick)
 
     def timer_alarm(self):
-        """Beep three times (off the window thread) and flash the clock until it is reset or restarted."""
-        def beeps():
-            try:
-                import winsound
-                for _ in range(3):
-                    winsound.Beep(880, 350)
-                    time.sleep(0.15)
-            except Exception:
-                pass
-        threading.Thread(target=beeps, daemon=True).start()
+        """Show the notification and beep (off the window thread), and flash the clock until it is reset or restarted."""
+        threading.Thread(target=notify_done, daemon=True).start()
         try:
             self.root.bell()
         except tk.TclError:
@@ -3935,7 +4068,12 @@ def main():
     ap = argparse.ArgumentParser(description="RDR2 cut calculator window")
     ap.add_argument("--file", default=L.DEFAULT_FILE)
     ap.add_argument("--classic", action="store_true", help="use the plain flat look instead of the bubble look")
+    ap.add_argument("--notify", type=float, help=argparse.SUPPRESS)      # background timer helper
+    ap.add_argument("--settings", help=argparse.SUPPRESS)
     args = ap.parse_args()
+    if args.notify and args.settings:
+        run_notifier(args.notify, args.settings)
+        return
     root = tk.Tk()
     try:
         App(root, args.file, bubble=not (args.classic or os.environ.get("BENEFACTOR_CLASSIC")))
