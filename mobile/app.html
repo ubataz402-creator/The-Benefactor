@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f1210">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Benefactor">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>The Benefactor</title>
+<style>
+:root{--bg:#0f1210;--panel:#161b18;--panel2:#1e2421;--line:#2c3430;--text:#e8e5da;--muted:#8f9b93;--field:#111512;
+--gold:#c9a24e;--gold2:#e0c07a;--red:#d9806f;--r:12px;--rs:8px;
+--mono:ui-monospace,"SF Mono",Consolas,Menlo,monospace;--serif:Georgia,"Times New Roman",serif;
+--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+body{min-height:100vh;min-height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:calc(var(--sat) + 10px) 16px 10px;border-bottom:1px solid var(--line);
+display:flex;align-items:center;gap:10px}
+header img{width:32px;height:32px;border-radius:50%}
+header h1{font:400 19px var(--serif);margin:0;flex:1;white-space:nowrap}
+.pill{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--rs);
+background:var(--panel);font:14px var(--mono);cursor:pointer}
+.pill.run{border-color:var(--gold);color:var(--gold2)}
+.pill.flash{animation:fl .5s steps(2) 12}
+@keyframes fl{50%{background:var(--gold);color:#15120a}}
+.icon-btn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--rs);background:var(--panel);cursor:pointer}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+main{padding:14px 16px calc(84px + var(--sab));max-width:720px;margin:0 auto}
+section{display:none}section.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card h2{font:600 16px system-ui;margin:0 0 12px}
+.muted{color:var(--muted)}.small{font-size:13px}.mono{font-family:var(--mono)}
+.row{display:flex;align-items:center;gap:8px}.row.sp{justify-content:space-between}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-width:0}
+.stat .l{color:var(--muted);font-size:12px}.stat .v{font:19px var(--mono);margin:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat .s{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{height:44px;padding:0 16px;border:1px solid var(--line);border-radius:var(--rs);background:var(--panel2);cursor:pointer;font-weight:500}
+.btn:active{filter:brightness(.8)}.btn.sm{height:36px;padding:0 12px;font-size:14px;background:var(--panel)}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:#15120a;font-weight:600}
+.btn.pri:disabled{opacity:.4}.btn.danger{color:var(--red)}.btn.block{width:100%}
+.btn.gold{border-color:var(--gold);color:var(--gold2)}
+select,input[type=text],input[type=number],textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:var(--rs);
+padding:0 12px;height:44px;outline:none;appearance:none;-webkit-appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+background-position:calc(100% - 20px) 19px,calc(100% - 14px) 19px;background-size:6px 6px;background-repeat:no-repeat;padding-right:34px}
+textarea{height:auto;min-height:110px;padding:10px 12px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chip{flex:none;height:34px;padding:0 14px;border:1px solid var(--line);border-radius:17px;background:var(--panel2);font-size:14px;cursor:pointer}
+.chip.on{border-color:var(--gold);color:var(--gold2)}
+.tag{font-size:12px;color:var(--gold2);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.bag{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.bag:first-of-type{border-top:0}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:44px;height:44px;border:1px solid var(--line);border-radius:var(--rs);background:var(--panel2);font-size:22px;cursor:pointer}
+.stepper input{width:64px;text-align:center;font:18px var(--mono);padding:0}
+.sum{background:var(--field);border:1px solid var(--line);border-radius:var(--rs);padding:12px;margin:12px 0}
+.sum .row.sp{padding:2px 0}.sum .big{font:22px var(--mono);color:var(--gold2)}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.switch i{width:44px;height:26px;border-radius:13px;background:var(--panel2);border:1px solid var(--line);position:relative;flex:none;transition:background .15s}
+.switch i:after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.switch.on i{background:var(--gold);border-color:var(--gold)}.switch.on i:after{transform:translateX(18px);background:#15120a}
+.hist{border-top:1px solid var(--line);padding:12px 0;cursor:pointer}.hist:first-child{border-top:0}
+.hist .t{display:flex;justify-content:space-between;gap:8px}.hist .nums{display:flex;gap:14px;margin-top:6px;font:13px var(--mono)}
+.hist .nums b{font-weight:400;color:var(--gold2)}
+.free{font-size:11px;border:1px solid var(--gold);color:var(--gold2);border-radius:5px;padding:0 6px;margin-left:6px}
+.banner{background:var(--panel2);border:1px solid var(--gold);border-radius:var(--rs);padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rank{display:grid;grid-template-columns:22px 1fr auto;gap:2px 10px;align-items:center;margin:9px 0}
+.rank .bar{grid-column:2/4;height:8px;background:#212723;border-radius:4px;overflow:hidden}.rank .bar i{display:block;height:100%;background:#6b766f;border-radius:4px}
+.rank.lead .bar i{background:var(--gold)}.rank .n{color:var(--muted);font:13px var(--mono)}.rank .val{font:14px var(--mono)}
+.scroll{overflow-x:auto;margin:0 -16px;padding:0 16px}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th{color:var(--muted);font-weight:400;text-align:right;padding:8px 10px;font-size:12px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;text-align:right;border-bottom:1px solid #1e2421;font-variant-numeric:tabular-nums}
+th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}.t-cut th:nth-child(3),.t-cut td:nth-child(3){text-align:right}.t-cut th:nth-child(1),.t-cut td:nth-child(1){text-align:left}.t-cut th:nth-child(2),.t-cut td:nth-child(2){text-align:left}tr.tap{cursor:pointer}
+td.mono{font-family:var(--mono)}tr.total td{color:var(--gold2);border-bottom:0}
+.seg{height:16px;border-radius:4px;display:flex;overflow:hidden;background:#212723;margin:10px 0 4px}.seg i{display:block;height:100%;border-right:1px solid var(--panel)}
+.bigfig{font:34px var(--mono);margin:2px 0}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.legend .chip{height:32px;font-size:13px;display:flex;align-items:center;gap:7px;padding:0 11px}.legend .chip i{display:block;width:14px;height:2px}
+canvas{width:100%;display:block;touch-action:pan-y}
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--bg);border-top:1px solid var(--line);display:flex;padding-bottom:var(--sab)}
+.tabbar button{flex:1;height:58px;background:none;border:0;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;cursor:pointer}
+.tabbar button.on{color:var(--gold2)}.tabbar button.on svg{stroke:var(--gold2)}
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}.sheet .sc{background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;width:100%;max-width:720px;max-height:88vh;overflow:auto;
+padding:18px 16px calc(18px + var(--sab));animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.sheet h3{font:600 17px system-ui;margin:0 0 14px}.sheet .gap>*{margin-bottom:10px}
+.clock{font:46px var(--mono);text-align:center;margin:6px 0 2px}
+.price{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.price label{font-size:12px;color:var(--muted);display:block;margin:6px 0 3px}
+.toast{position:fixed;left:50%;bottom:calc(76px + var(--sab));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
+border-radius:var(--rs);padding:10px 16px;z-index:60;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.empty{color:var(--muted);text-align:center;padding:26px 8px}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+</style>
+</head>
+<body>
+<header>
+<img src="icon-192.png" alt="">
+<h1>The Benefactor</h1>
+<button class="pill" id="pill" data-act="timer"><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="pillText">1 h</span></button>
+<button class="icon-btn" data-act="menu" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</header>
+<main>
+<section id="p-ledger" class="on"></section>
+<section id="p-scores"></section>
+<section id="p-cut"></section>
+<section id="p-progress"></section>
+</main>
+<nav class="tabbar">
+<button data-tab="ledger" class="on"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M13 8h3M13 12h3"/></svg>Ledger</button>
+<button data-tab="scores"><svg class="i" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 21h8"/></svg>Scores</button>
+<button data-tab="cut"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="8" ry="3"/><path d="M4 7v5c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5"/></svg>My cut</button>
+<button data-tab="progress"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M4 16l5-6 4 3 7-8"/></svg>Progress</button>
+</nav>
+<div class="sheet" id="sheet"><div class="sc" id="sheetBody"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<script>
+"use strict";
+const APP_VERSION = "1.0";
+const WAV = "data:audio/wav;base64,__WAV__";
+const NAMES = {big: "Big bag of cash", avg: "Avg bag of cash", small: "Small bag of cash"};
+const DEFAULT_PRICES = {sale: {big: 1500, avg: 750, small: 300},
+  cut: {regular: {big: 750, avg: 400, small: 150}, vip: {big: 1000, avg: 500, small: 200}}};
+const PALETTE = ["#c9a24e", "#6fb3e0", "#7fc08a", "#b79ae0", "#e07a6a", "#5fc4bd", "#e0b56f", "#b0b0e8"];
+const TIERS = [[100000, "Legend"], [40000, "Platinum"], [15000, "Gold"], [5000, "Silver"], [0, "Bronze"]];
+const RANKS = ["Total deposited", "Overall score", "Deposits", "Average deposit", "Biggest deposit", "Frequency"];
+const CHART_METRICS = {"My take": h => h.sale - h.cut, "Cut": h => h.cut, "Sale value": h => h.sale};
+
+/* ---------- storage ---------- */
+const mem = {};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? (k in mem ? JSON.parse(mem[k]) : d) : JSON.parse(v); } catch (e) { return k in mem ? JSON.parse(mem[k]) : d; } },
+  set(k, v) { const s = JSON.stringify(v); mem[k] = s; try { localStorage.setItem(k, s); return true; } catch (e) { return false; } }
+};
+let data = store.get("benefactor.data", {});
+let prices = store.get("benefactor.prices", DEFAULT_PRICES);
+let S = Object.assign({cur: null, rank: "Total deposited", metric: "My take", combined: false, timerTotal: 3600, timerEnd: null,
+  timerLeft: null, timerOnSave: true, wake: false}, store.get("benefactor.settings", {}));
+const saveData = () => { if (!store.set("benefactor.data", data)) toast("Could not save, storage is full or blocked"); };
+const saveSettings = () => store.set("benefactor.settings", S);
+const savePrices = () => store.set("benefactor.prices", prices);
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const money = x => "$" + Number(x).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const plain = x => "$" + Number(x).toLocaleString("en-US", {maximumFractionDigits: 2});
+const whole = x => "$" + Math.round(x).toLocaleString("en-US");
+const moneyShort = v => v >= 1e6 ? "$" + +(v / 1e6).toPrecision(3) + "M" : v >= 1000 ? "$" + +(v / 1000).toPrecision(3) + "k" : "$" + v;
+const label = t => t === "vip" ? "VIP" : "Regular";
+const pad = n => String(n).padStart(2, "0");
+const nowStamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const parseWhen = s => { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null; };
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const clock12 = d => `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`;
+const showWhen = s => { const d = parseWhen(s); return d ? `${MON[d.getMonth()]} ${d.getDate()}, ${clock12(d)}` : s; };
+const sortedNames = () => Object.keys(data).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+const profile = () => S.cur && data[S.cur] ? data[S.cur] : null;
+const findName = n => Object.keys(data).find(k => k.toLowerCase() === n.trim().toLowerCase());
+let toastTimer;
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove("on"), 2600); }
+
+/* ---------- calculation (same rules as the desktop app) ---------- */
+function buildLines(type, counts) {
+  return Object.keys(NAMES).filter(k => counts[k]).map(k => ({k, name: NAMES[k], qty: counts[k], cut: counts[k] * prices.cut[type][k], sale: counts[k] * prices.sale[k]}));
+}
+function entryTotals(type, counts, free) {
+  const lines = buildLines(type, counts), sale = lines.reduce((a, l) => a + l.sale, 0);
+  return {cut: free ? sale : lines.reduce((a, l) => a + l.cut, 0), sale};
+}
+function depositAmount(p, h) {
+  if (h.free && h.counts) { const l = buildLines(p.type || "regular", h.counts); if (l.length) return l.reduce((a, x) => a + x.cut, 0); }
+  return h.cut || 0;
+}
+function tierFor(total) { for (const [f, n] of TIERS) if (total >= f) return n; return "Bronze"; }
+function clientStats(name, p, now) {
+  const hist = p.history || [], amounts = hist.map(h => depositAmount(p, h));
+  const when = hist.map(h => parseWhen(h.date)).filter(Boolean).sort((a, b) => a - b);
+  const total = amounts.reduce((a, b) => a + b, 0), n = hist.length;
+  let gap = null;
+  if (when.length >= 2) { const span = (when[when.length - 1] - when[0]) / 864e5; if (span > 0) gap = span / (when.length - 1); }
+  return {name, type: p.type || "regular", n, total, avg: n ? total / n : 0, big: amounts.length ? Math.max(...amounts) : 0, gap,
+    perWeek: gap ? 7 / gap : 0, since: when.length ? (now - when[when.length - 1]) / 864e5 : null,
+    take: hist.reduce((a, h) => a + (h.sale || 0) - (h.cut || 0), 0), free: hist.filter(h => h.free).length};
+}
+function buildScoreboard(metric) {
+  const now = new Date(), rows = Object.keys(data).map(n => clientStats(n, data[n], now));
+  const mt = Math.max(0, ...rows.map(r => r.total)), mn = Math.max(0, ...rows.map(r => r.n)), mf = Math.max(0, ...rows.map(r => r.perWeek));
+  rows.forEach(r => { r.score = Math.round(100 * (0.5 * (mt ? r.total / mt : 0) + 0.25 * (mn ? r.n / mn : 0) + 0.25 * (mf ? r.perWeek / mf : 0))); r.tier = tierFor(r.total); });
+  const key = {"Overall score": "score", "Total deposited": "total", "Deposits": "n", "Average deposit": "avg", "Biggest deposit": "big", "Frequency": "perWeek"}[metric] || "score";
+  rows.sort((a, b) => (b[key] - a[key]) || (b.total - a.total) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  rows.forEach((r, i) => r.rank = i + 1);
+  return rows;
+}
+const gapText = g => g == null ? "—" : g < 1 ? `every ${Math.round(g * 24)} hrs` : `every ${g.toFixed(1)} days`;
+const agoText = d => d == null ? "—" : d < 1 ? "today" : `${Math.floor(d)} day${Math.floor(d) === 1 ? "" : "s"} ago`;
+function metricValue(r, m) { return {"Total deposited": r.total, "Overall score": r.score, "Deposits": r.n, "Average deposit": r.avg, "Biggest deposit": r.big, "Frequency": r.perWeek}[m]; }
+function metricText(r, m) {
+  return {"Total deposited": whole(r.total), "Deposits": `${r.n} deposit${r.n === 1 ? "" : "s"}`, "Average deposit": whole(r.avg),
+    "Biggest deposit": whole(r.big), "Frequency": gapText(r.gap), "Overall score": `${r.score} pts`}[m];
+}
+function buildCut() {
+  const rows = Object.keys(data).map(n => {
+    const h = data[n].history || [], sale = h.reduce((a, x) => a + (x.sale || 0), 0), theirs = h.reduce((a, x) => a + (x.cut || 0), 0);
+    return {name: n, type: data[n].type, n: h.length, sale, theirs, take: sale - theirs, free: h.filter(x => x.free).length};
+  }).sort((a, b) => (b.take - a.take) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const tot = {n: 0, sale: 0, theirs: 0, take: 0, free: 0};
+  rows.forEach(r => { tot.n += r.n; tot.sale += r.sale; tot.theirs += r.theirs; tot.take += r.take; tot.free += r.free; });
+  rows.forEach(r => r.share = tot.take ? 100 * r.take / tot.take : 0);
+  return {rows, tot};
+}
+
+/* ---------- ledger page ---------- */
+let counts = {big: 0, avg: 0, small: 0}, freeOn = false, editIdx = null;
+function ensureCur() {
+  if (!S.cur || !data[S.cur]) {
+    const rc = recent(1);
+    S.cur = rc.length ? rc[0] : (sortedNames()[0] || null);
+  }
+}
+function recent(n) {
+  const last = {};
+  for (const [name, p] of Object.entries(data)) { const d = (p.history || []).map(h => parseWhen(h.date)).filter(Boolean); if (d.length) last[name] = Math.max(...d); }
+  return Object.keys(last).sort((a, b) => last[b] - last[a] || a.toLowerCase().localeCompare(b.toLowerCase())).slice(0, n);
+}
+function renderLedger() {
+  ensureCur();
+  const p = profile(), names = sortedNames();
+  let h = `<div class="card"><h2>Client</h2><div class="row"><select id="client" class="grow" ${names.length ? "" : "disabled"}>` +
+    (names.length ? names.map(n => `<option ${n === S.cur ? "selected" : ""} value="${esc(n)}">${esc(n)}  (${label(data[n].type)})</option>`).join("") : `<option>No clients yet</option>`) +
+    `</select><button class="btn pri" data-act="newClient">New client</button></div>`;
+  if (p) h += `<div class="row sp" style="margin-top:12px"><span class="tag">${label(p.type)}</span><span class="row"><button class="btn sm" data-act="editClient">Edit client</button><button class="btn sm danger" data-act="deleteClient">Delete</button></span></div>`;
+  const rc = recent(3);
+  if (rc.length) h += `<div class="row" style="margin-top:12px"><span class="muted small">Recent</span><div class="chips">${rc.map(n => `<button class="chip ${n === S.cur ? "on" : ""}" data-act="pick" data-name="${esc(n)}">${esc(n)}</button>`).join("")}</div></div>`;
+  h += `</div>`;
+  if (!p) { $("#p-ledger").innerHTML = h + `<div class="empty">Add your first client to start an entry.</div>`; return; }
+  const hist = p.history || [], tot = hist.reduce((a, x) => ({cut: a.cut + x.cut, sale: a.sale + x.sale}), {cut: 0, sale: 0}), take = tot.sale - tot.cut, k = hist.filter(x => x.free).length;
+  const last = hist.length ? parseWhen(hist[hist.length - 1].date) : null;
+  h += `<div class="grid2"><div class="stat"><div class="l">Lifetime my take</div><div class="v">${hist.length ? whole(take) : "—"}</div><div class="s">${hist.length ? whole(tot.sale) + " in sales" : " "}</div></div>
+    <div class="stat"><div class="l">Entries</div><div class="v">${hist.length}</div><div class="s">${k ? k + " free" : "no free laundries"}</div></div>
+    <div class="stat"><div class="l">Average per entry</div><div class="v">${hist.length ? whole(take / hist.length) : "—"}</div><div class="s">my take</div></div>
+    <div class="stat"><div class="l">Last entry</div><div class="v">${last ? `${MON[last.getMonth()]} ${last.getDate()}` : "—"}</div><div class="s">${last ? clock12(last) : " "}</div></div></div>`;
+  h += `<div class="card" id="bags"><h2>${editIdx != null ? "Edit entry" : "Bags"}</h2>`;
+  if (editIdx != null && hist[editIdx]) h += `<div class="banner"><span class="small">Editing the entry from ${esc(showWhen(hist[editIdx].date))}</span><button class="btn sm" data-act="cancelEdit">Cancel</button></div>`;
+  for (const key of Object.keys(NAMES)) {
+    h += `<div class="bag"><div class="grow"><div>${NAMES[key]}</div><div class="muted small mono">${label(p.type)} ${plain(prices.cut[p.type][key])} · sale ${plain(prices.sale[key])}</div></div>
+      <div class="stepper"><button data-act="step" data-k="${key}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" min="0" id="n-${key}" value="${counts[key]}" data-k="${key}"><button data-act="step" data-k="${key}" data-d="1" aria-label="More">+</button></div></div>`;
+  }
+  h += `<div class="switch ${freeOn ? "on" : ""}" data-act="free" style="margin-top:6px"><i></i><span>Free laundry <span class="muted small">(100% return, no cut taken)</span></span></div>
+    <div class="sum" id="sum"></div>
+    <button class="btn pri block" id="saveBtn" data-act="save">Save entry</button>
+    <div class="row" style="margin-top:10px"><button class="btn grow" data-act="repeat">Repeat last</button><button class="btn grow" data-act="clear">Clear</button></div></div>`;
+  h += `<div class="card"><h2>History</h2>${hist.length ? "" : `<div class="empty">No saved entries yet.</div>`}`;
+  for (let i = hist.length - 1; i >= 0; i--) {
+    const e = hist[i], c = e.counts || {};
+    h += `<div class="hist" data-act="entry" data-i="${i}"><div class="t"><span>${esc(showWhen(e.date))}${e.free ? '<span class="free">FREE</span>' : ""}</span><span class="muted small">${c.big || 0} big · ${c.avg || 0} avg · ${c.small || 0} small</span></div>
+      <div class="nums"><span>${label(p.type)} ${whole(e.cut)}</span><span>Sale ${whole(e.sale)}</span><span>Take <b>${whole(e.sale - e.cut)}</b></span></div></div>`;
+  }
+  h += `</div><div class="card"><h2>Notes</h2><textarea id="notes" placeholder="Notes about ${esc(S.cur)}">${esc(p.notes || "")}</textarea></div>`;
+  $("#p-ledger").innerHTML = h;
+  updateSummary();
+}
+function updateSummary() {
+  const p = profile(), el = $("#sum"); if (!p || !el) return;
+  const lines = buildLines(p.type, counts), t = entryTotals(p.type, counts, freeOn);
+  el.innerHTML = lines.length
+    ? lines.map(l => `<div class="row sp small"><span class="muted">${l.qty} × ${l.name.replace(" of cash", "")}</span><span class="mono">${money(freeOn ? l.sale : l.cut)}</span></div>`).join("") +
+      `<hr style="margin:8px 0"><div class="row sp small"><span class="muted">${freeOn ? "Client keeps all" : label(p.type) + " price"}</span><span class="mono">${money(t.cut)}</span></div>
+       <div class="row sp small"><span class="muted">Sale price</span><span class="mono">${money(t.sale)}</span></div>
+       <div class="row sp"><span>My take</span><span class="big">${money(t.sale - t.cut)}</span></div>`
+    : `<div class="muted small" style="text-align:center">Add bags to see this entry’s totals</div>`;
+  const b = $("#saveBtn"); if (b) b.disabled = !lines.length;
+}
+function resetInputs() { counts = {big: 0, avg: 0, small: 0}; freeOn = false; editIdx = null; }
+function saveEntry() {
+  const p = profile(); if (!p) return toast("No client selected");
+  const lines = buildLines(p.type, counts); if (!lines.length) return toast("Enter at least one bag first");
+  const t = entryTotals(p.type, counts, freeOn), hist = p.history = p.history || [];
+  let msg;
+  if (editIdx != null) {
+    if (!hist[editIdx]) return toast("That entry no longer exists");
+    Object.assign(hist[editIdx], {counts: {...counts}, cut: t.cut, sale: t.sale, free: freeOn});
+    if (editIdx === hist.length - 1) p.last = {...counts};
+    msg = "Updated the entry";
+  } else {
+    p.last = {...counts};
+    hist.push({date: nowStamp(), counts: {...counts}, cut: t.cut, sale: t.sale, free: freeOn});
+    msg = "Saved for " + S.cur;
+  }
+  const wasNew = editIdx == null;
+  saveData();
+  resetInputs();
+  toast(freeOn || t.cut === t.sale ? `${msg} – no cut taken` : `${msg} – your take ${money(t.sale - t.cut)}`);
+  render();
+  if (wasNew && S.timerOnSave) timerStart(true);
+}
+
+/* ---------- scoreboard ---------- */
+function renderScores() {
+  const rows = buildScoreboard(S.rank);
+  if (!rows.length) { $("#p-scores").innerHTML = `<div class="empty">No clients yet.</div>`; return; }
+  const grand = rows.reduce((a, r) => a + r.total, 0), deposits = rows.reduce((a, r) => a + r.n, 0), lead = rows[0];
+  const top = Math.max(0, ...rows.map(r => metricValue(r, S.rank)));
+  let h = `<div class="grid2"><div class="stat"><div class="l">Clients</div><div class="v">${rows.length}</div><div class="s">${rows.filter(r => r.n).length} active</div></div>
+    <div class="stat"><div class="l">Deposits</div><div class="v">${deposits}</div><div class="s">${(deposits / rows.length).toFixed(1)} per client</div></div>
+    <div class="stat"><div class="l">Total deposited</div><div class="v">${whole(grand)}</div><div class="s">${deposits ? whole(grand / deposits) + " average" : " "}</div></div>
+    <div class="stat"><div class="l">Top client</div><div class="v">${esc(lead.name)}</div><div class="s">${metricText(lead, S.rank)}</div></div></div>
+    <div class="card"><div class="row sp" style="margin-bottom:6px"><h2 style="margin:0">Client ranking</h2></div>
+    <select id="rank">${RANKS.map(r => `<option ${r === S.rank ? "selected" : ""}>${r}</option>`).join("")}</select>
+    <div style="margin-top:8px">${rows.map(r => `<div class="rank ${r.rank === 1 ? "lead" : ""}" data-act="open" data-name="${esc(r.name)}"><span class="n">${r.rank}</span><span>${esc(r.name)}</span><span class="val">${metricText(r, S.rank)}</span>
+      <div class="bar"><i style="width:${top ? Math.max(0, 100 * metricValue(r, S.rank) / top) : 0}%"></i></div></div>`).join("")}</div></div>
+    <div class="card"><h2>Details</h2><div class="scroll"><table><tr><th>#</th><th>Client</th><th>Tier</th><th>Deposits</th><th>Total</th><th>Share</th><th>Avg</th><th>Biggest</th><th>How often</th><th>Last</th><th>Score</th></tr>
+    ${rows.map(r => `<tr class="tap" data-act="open" data-name="${esc(r.name)}"><td class="mono">${r.rank}</td><td>${esc(r.name)}</td><td>${r.tier}</td><td>${r.n}</td><td class="mono">${r.n ? whole(r.total) : "—"}</td>
+      <td>${grand ? Math.round(100 * r.total / grand) + "%" : "—"}</td><td class="mono">${r.n ? whole(r.avg) : "—"}</td><td class="mono">${r.n ? whole(r.big) : "—"}</td><td>${gapText(r.gap)}</td><td>${agoText(r.since)}</td><td>${r.score}</td></tr>`).join("")}</table></div>
+    <div class="muted small" style="margin-top:10px">A deposit is an entry at the VIP / Regular price. Tap a client to open them.</div></div>`;
+  $("#p-scores").innerHTML = h;
+}
+
+/* ---------- my cut ---------- */
+const GREYS = [PALETTE[0], "#79857d", "#5f6a64", "#4a534e", "#3b423e"];
+function renderCut() {
+  const {rows, tot} = buildCut();
+  if (!rows.length) { $("#p-cut").innerHTML = `<div class="empty">No clients yet.</div>`; return; }
+  const col = i => GREYS[Math.min(i, GREYS.length - 1)], top = Math.max(0, ...rows.map(r => r.take));
+  $("#p-cut").innerHTML = `<div class="card"><div class="muted small">My take, all clients combined</div><div class="bigfig">${whole(tot.take)}</div>
+    <div class="muted small">${tot.n} entries · ${tot.free} free</div>
+    <div class="seg">${rows.filter(r => r.take > 0).map(r => `<i style="width:${100 * r.take / tot.take}%;background:${col(rows.indexOf(r))}"></i>`).join("")}</div></div>
+    <div class="card"><h2>My take per client</h2>${rows.map((r, i) => `<div class="rank ${i === 0 ? "lead" : ""}" data-act="open" data-name="${esc(r.name)}" style="grid-template-columns:1fr auto"><span>${esc(r.name)} <span class="muted small">${label(r.type)}</span></span>
+      <span class="val">${whole(r.take)} <span class="muted small">(${r.share.toFixed(0)}%)</span></span><div class="bar" style="grid-column:1/3"><i style="width:${top ? 100 * r.take / top : 0}%;background:${col(i)}"></i></div></div>`).join("")}</div>
+    <div class="card"><h2>Details</h2><div class="scroll"><table class="t-cut"><tr><th>Client</th><th>Type</th><th>My take</th><th>Entries</th><th>Free</th><th>Avg per entry</th><th>Share</th></tr>
+    ${rows.map(r => `<tr class="tap" data-act="open" data-name="${esc(r.name)}"><td>${esc(r.name)}</td><td>${label(r.type)}</td><td class="mono">${whole(r.take)}</td><td>${r.n}</td><td>${r.free}</td><td class="mono">${r.n ? whole(r.take / r.n) : "—"}</td><td>${r.share.toFixed(0)}%</td></tr>`).join("")}
+    <tr class="total"><td>All clients</td><td></td><td class="mono">${whole(tot.take)}</td><td>${tot.n}</td><td>${tot.free}</td><td class="mono">${tot.n ? whole(tot.take / tot.n) : "—"}</td><td>100%</td></tr></table></div>
+    <div class="muted small" style="margin-top:10px">Adds up the My take of every entry. Free laundries count as $0.</div></div>`;
+}
+
+/* ---------- progress (wire traces) ---------- */
+function niceTicks(vmax, target) {
+  if (vmax <= 0) return [0, 1];
+  const raw = vmax / target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw), n = Math.ceil(vmax / step - 1e-9);
+  return Array.from({length: n + 1}, (_, i) => i * step);
+}
+function buildSeries() {
+  const fn = CHART_METRICS[S.metric], keys = Object.keys(data), colors = {};
+  keys.forEach((n, i) => colors[n] = PALETTE[i % PALETTE.length]);
+  const series = [], all = [];
+  for (const name of sortedNames()) {
+    const es = (data[name].history || []).map(h => [parseWhen(h.date), fn(h)]).filter(e => e[0]).sort((a, b) => a[0] - b[0]);
+    all.push(...es);
+    series.push(mk(name, colors[name], es, false));
+  }
+  if (S.combined && keys.length > 1) { all.sort((a, b) => a[0] - b[0]); series.push(mk("All clients", "#e8e5da", all, true)); }
+  return series;
+  function mk(name, color, es, dashed) { let t = 0; const pts = es.map(([w, d]) => ({t: w, v: (t += d), d})); return {name, color, pts, total: t, dashed}; }
+}
+let chartHits = [], chartTip = null;
+function renderProgress() {
+  const series = buildSeries(), any = series.some(s => s.pts.length);
+  $("#p-progress").innerHTML = `<div class="card"><div class="muted small" style="margin-bottom:6px">Show running total of</div>
+    <select id="metric">${Object.keys(CHART_METRICS).map(m => `<option ${m === S.metric ? "selected" : ""}>${m}</option>`).join("")}</select>
+    <div class="switch ${S.combined ? "on" : ""}" data-act="combined" style="margin-top:12px"><i></i><span>Add combined line</span></div></div>
+    <div class="card">${any ? `<div class="legend">${series.map(s => `<button class="chip ${s.name === S.cur ? "on" : ""}" data-act="pick" data-name="${esc(s.name)}" ${s.dashed ? "disabled" : ""}><i style="background:${s.color}"></i>${esc(s.name)} ${whole(s.total)}</button>`).join("")}</div>
+    <canvas id="chart" height="280"></canvas><div class="muted small" style="margin-top:8px">Each client is a wire: flat until a deposit, then a step up. Touch a dot for the details.</div>` : `<div class="empty">No saved entries yet.<br>Save an entry and your progress will show up here.</div>`}</div>`;
+  if (any) drawChart(series);
+}
+function drawChart(series, tip) {
+  const cv = $("#chart"); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = 280;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext("2d"); c.scale(dpr, dpr);
+  const L = 46, R = 12, T = 12, B = 26, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
+  const pts = series.flatMap(s => s.pts); if (!pts.length) return;
+  const ticks = niceTicks(Math.max(...pts.map(p => p.v)), 4), ymax = ticks[ticks.length - 1] || 1;
+  let t0 = Math.min(...pts.map(p => +p.t)), t1 = Math.max(...pts.map(p => +p.t));
+  if (t0 === t1) { t0 -= 432e5; t1 += 432e5; } else { const pd = (t1 - t0) * .03; t0 -= pd; t1 += pd; }
+  const px = t => x0 + (t - t0) / (t1 - t0) * (x1 - x0), py = v => y1 - v / ymax * (y1 - y0);
+  c.fillStyle = "#121714"; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+  c.font = "11px system-ui"; c.textBaseline = "middle"; c.textAlign = "right";
+  for (const tv of ticks) { const y = py(tv); c.strokeStyle = tv ? "#1f2622" : "#2c3430"; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); c.fillStyle = "#8f9b93"; c.fillText(moneyShort(tv), x0 - 6, y); }
+  const days = (t1 - t0) / 864e5, n = W > 420 ? 4 : 3; c.textAlign = "center"; c.textBaseline = "top";
+  for (let i = 0; i < n; i++) {
+    const t = t0 + (t1 - t0) * i / (n - 1), d = new Date(t); c.strokeStyle = "#1b211e"; c.beginPath(); c.moveTo(px(t), y0); c.lineTo(px(t), y1); c.stroke();
+    c.fillStyle = "#8f9b93"; c.textAlign = i === 0 ? "left" : i === n - 1 ? "right" : "center";
+    c.fillText(days >= 2 ? `${MON[d.getMonth()]} ${d.getDate()}` : clock12(d), i === 0 ? x0 : i === n - 1 ? x1 : px(t), y1 + 7);
+  }
+  const ordered = series.filter(s => s.name !== S.cur).concat(series.filter(s => s.name === S.cur));
+  chartHits = [];
+  for (const s of ordered) {
+    if (!s.pts.length) continue;
+    const sel = s.name === S.cur, p = s.pts.map(q => [px(q.t), py(q.v)]);
+    c.beginPath(); c.moveTo(p[0][0], y1); c.lineTo(p[0][0], p[0][1]);
+    for (let i = 1; i < p.length; i++) { c.lineTo(p[i][0], p[i - 1][1]); c.lineTo(p[i][0], p[i][1]); }
+    if (sel) c.lineTo(x1, p[p.length - 1][1]);
+    c.strokeStyle = s.color; c.globalAlpha = sel || !S.cur ? 1 : .55; c.lineWidth = sel ? 2.2 : 1.4; c.setLineDash(s.dashed ? [5, 4] : []); c.lineJoin = "miter"; c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  }
+  for (const s of ordered) s.pts.forEach(q => {
+    const x = px(q.t), y = py(q.v), r = s.name === S.cur ? 4 : 3;
+    c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = "#121714"; c.fill(); c.lineWidth = 1.5; c.strokeStyle = s.color; c.stroke();
+    chartHits.push({x, y, text: [s.name, `${MON[q.t.getMonth()]} ${q.t.getDate()}, ${clock12(q.t)}`, `+${whole(q.d)} → ${whole(q.v)} total`]});
+  });
+  if (tip) {
+    c.font = "12px system-ui"; const w = Math.max(...tip.text.map(t => c.measureText(t).width)) + 16, h = tip.text.length * 16 + 10;
+    let bx = Math.min(Math.max(tip.x - w / 2, 4), W - w - 4), by = tip.y - h - 12; if (by < 2) by = tip.y + 12;
+    c.fillStyle = "#1e2421"; c.strokeStyle = "#2c3430"; c.lineWidth = 1; c.fillRect(bx, by, w, h); c.strokeRect(bx, by, w, h);
+    c.fillStyle = "#e8e5da"; c.textAlign = "left"; c.textBaseline = "middle"; tip.text.forEach((t, i) => c.fillText(t, bx + 8, by + 13 + i * 16));
+  }
+  cv._series = series;
+}
+function chartTouch(e) {
+  const cv = $("#chart"); if (!cv || !chartHits.length) return;
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 28 * 28;
+  for (const h of chartHits) { const d = (h.x - x) ** 2 + (h.y - y) ** 2; if (d <= bd) { best = h; bd = d; } }
+  drawChart(cv._series, best);
+}
+
+/* ---------- timer ---------- */
+const T = {running: false, end: 0, left: S.timerTotal, tick: null, wakeLock: null};
+let audio = null;
+function fmtClock(s) { s = Math.max(0, Math.ceil(s)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; }
+function lengthText(sec) { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return [h ? h + " h" : "", m ? m + " min" : ""].filter(Boolean).join(" "); }
+function timerRestore() {
+  T.left = S.timerTotal;
+  if (S.timerEnd) {
+    const left = (S.timerEnd - Date.now()) / 1000;
+    if (left > 0) { T.running = true; T.end = S.timerEnd; T.left = left; startTick(); }
+    else { T.left = 0; S.timerEnd = null; saveSettings(); }
+  } else if (S.timerLeft) T.left = S.timerLeft;
+  timerShow();
+}
+function startTick() { clearInterval(T.tick); T.tick = setInterval(timerTick, 250); timerTick(); }
+function timerTick() {
+  if (!T.running) return;
+  T.left = Math.max(0, (T.end - Date.now()) / 1000);
+  if (T.left <= 0) { T.running = false; clearInterval(T.tick); S.timerEnd = null; S.timerLeft = null; saveSettings(); timerShow(); releaseWake(); alertDone("Timer finished"); return; }
+  timerShow();
+}
+function timerShow() {
+  const p = $("#pill"), tx = $("#pillText");
+  const text = T.running || T.left <= 0 || T.left < S.timerTotal ? fmtClock(T.left) : lengthText(S.timerTotal);
+  tx.textContent = text; p.classList.toggle("run", T.running);
+  document.title = T.running ? `${fmtClock(T.left)} · The Benefactor` : "The Benefactor";
+  const c = $("#tClock"); if (c) {
+    c.textContent = fmtClock(T.left);
+    $("#tSub").textContent = T.running ? `Running · ${lengthText(S.timerTotal)}` : T.left <= 0 ? "Time is up" : T.left < S.timerTotal ? `Paused · ${lengthText(S.timerTotal)}` : `Set for ${lengthText(S.timerTotal)}`;
+    $("#tGo").textContent = T.running ? "Pause" : "Start";
+  }
+}
+function unlockAudio() {
+  if (!audio) { audio = new Audio(WAV); audio.preload = "auto"; }
+  audio.muted = true; audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
+}
+function persistTimer() { S.timerEnd = T.running ? T.end : null; S.timerLeft = !T.running && T.left < S.timerTotal && T.left > 0 ? T.left : null; saveSettings(); }
+function timerStart(fresh) {
+  unlockAudio();
+  if (fresh || T.left <= 0) T.left = S.timerTotal;
+  T.end = Date.now() + T.left * 1000; T.running = true;
+  $("#pill").classList.remove("flash");
+  persistTimer(); startTick(); timerShow(); askNotify(); wakeIfWanted();
+}
+function timerToggle() {
+  if (T.running) { T.left = Math.max(0, (T.end - Date.now()) / 1000); T.running = false; clearInterval(T.tick); releaseWake(); persistTimer(); timerShow(); }
+  else timerStart(false);
+}
+function timerReset() { T.running = false; clearInterval(T.tick); T.left = S.timerTotal; $("#pill").classList.remove("flash"); releaseWake(); persistTimer(); timerShow(); }
+function timerAdjust(delta) {
+  const fresh = !T.running && T.left === S.timerTotal, nt = Math.max(60, Math.min(99 * 3600, S.timerTotal + delta)), ch = nt - S.timerTotal;
+  S.timerTotal = nt;
+  if (fresh || T.left <= 0) T.left = nt; else { T.left = Math.max(1, T.left + ch); if (T.running) T.end = Date.now() + T.left * 1000; }
+  persistTimer(); timerShow();
+}
+function askNotify() { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
+function alertDone(text) {
+  $("#pill").classList.remove("flash"); void $("#pill").offsetWidth; $("#pill").classList.add("flash");
+  if (!audio) audio = new Audio(WAV);
+  audio.currentTime = 0; audio.play().catch(() => {});
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+  toast(text);
+  if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker) {
+    navigator.serviceWorker.ready.then(r => r.showNotification("The Benefactor", {body: text, icon: "icon-192.png", badge: "icon-192.png", tag: "timer", renotify: true,
+      requireInteraction: true, vibrate: [300, 150, 300, 150, 300]})).catch(() => {});
+  }
+}
+async function wakeIfWanted() { try { if (S.wake && T.running && navigator.wakeLock && document.visibilityState === "visible") T.wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} }
+function releaseWake() { try { if (T.wakeLock) T.wakeLock.release(); } catch (e) {} T.wakeLock = null; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (T.running) { timerTick(); wakeIfWanted(); } } });
+
+function timerSheet() {
+  openSheet(`<h3>Timer</h3><div class="clock" id="tClock"></div><div class="muted small" id="tSub" style="text-align:center;margin-bottom:14px"></div>
+    <div class="grid2" style="margin-bottom:10px"><button class="btn" data-act="adj" data-d="-3600">−1 h</button><button class="btn" data-act="adj" data-d="3600">+1 h</button>
+    <button class="btn" data-act="adj" data-d="-300">−5 min</button><button class="btn" data-act="adj" data-d="300">+5 min</button></div>
+    <div class="row"><button class="btn pri grow" id="tGo" data-act="tgo">Start</button><button class="btn grow" data-act="treset">Reset</button></div><hr>
+    <div class="switch ${S.timerOnSave ? "on" : ""}" data-act="onsave"><i></i><span>Start when I save an entry</span></div>
+    <div class="switch ${S.wake ? "on" : ""}" data-act="wake" style="margin-top:12px"><i></i><span>Keep the screen on while it runs</span></div>
+    <div class="row" style="margin-top:16px"><button class="btn sm" data-act="test">Test alert</button><button class="btn sm" data-act="close">Close</button></div>
+    <div class="muted small" style="margin-top:12px">The alert plays the cash register sound, vibrates and shows a notification. Phones pause web pages that are closed or asleep, so keep the app open (or the screen on) while the timer runs. Use your phone’s clock timer as a backup.</div>`);
+  timerShow();
+}
+
+/* ---------- sheets & dialogs ---------- */
+let sheetOnClose = null;
+function openSheet(html) { $("#sheetBody").innerHTML = html; $("#sheet").classList.add("on"); }
+function closeSheet() { $("#sheet").classList.remove("on"); $("#sheetBody").innerHTML = ""; }
+function confirmSheet(title, text, okText, fn) {
+  openSheet(`<h3>${esc(title)}</h3><p class="muted" style="margin-top:0">${esc(text)}</p><div class="row"><button class="btn grow danger" id="ok">${esc(okText)}</button><button class="btn grow" data-act="close">Cancel</button></div>`);
+  $("#ok").onclick = () => { closeSheet(); fn(); };
+}
+function clientSheet(edit) {
+  const p = edit ? profile() : null; if (edit && !p) return;
+  openSheet(`<h3>${edit ? "Edit client" : "New client"}</h3><div class="gap"><input type="text" id="cName" placeholder="Name" value="${edit ? esc(S.cur) : ""}" autocomplete="off" autocapitalize="words">
+    <div class="row"><button class="chip grow ${!edit || p.type === "regular" ? "on" : ""}" data-act="ctype" data-t="regular" style="height:44px">Regular</button><button class="chip grow ${edit && p.type === "vip" ? "on" : ""}" data-act="ctype" data-t="vip" style="height:44px">VIP</button></div>
+    ${edit ? `<div class="switch" data-act="reprice" id="repriceSw"><i></i><span>Reprice past entries<span class="muted small"> at the new type’s prices</span></span></div>` : ""}
+    <div class="row"><button class="btn pri grow" data-act="${edit ? "saveEdit" : "createClient"}">${edit ? "Save" : "Create"}</button><button class="btn grow" data-act="close">Cancel</button></div></div>`);
+  setTimeout(() => $("#cName") && $("#cName").focus(), 60);
+}
+function menuSheet() {
+  openSheet(`<h3>Menu</h3><div class="gap"><button class="btn block" data-act="prices">Edit prices</button>
+    <button class="btn block" data-act="export">Export clients (profiles.json)</button><button class="btn block" data-act="import">Import clients</button>
+    ${deferredInstall ? `<button class="btn block gold" data-act="install">Install on this phone</button>` : ""}
+    <button class="btn block danger" data-act="wipe">Erase all data on this phone</button></div>
+    <p class="muted small">Data stays on this phone only. Use Export to back it up or to move it to the desktop app: the file is the same profiles.json. On iPhone, tap Share → Add to Home Screen to install.<br>The Benefactor phone app v${APP_VERSION}</p>
+    <button class="btn block" data-act="close">Close</button>`);
+}
+function pricesSheet() {
+  const f = (id, v) => `<input type="number" inputmode="decimal" step="any" min="0" id="${id}" value="${v}">`;
+  openSheet(`<h3>Edit prices</h3>` + Object.keys(NAMES).map(k => `<div class="muted small" style="margin-top:8px">${NAMES[k]}</div><div class="price">
+    <div><label>Regular</label>${f("pr-" + k, prices.cut.regular[k])}</div><div><label>VIP</label>${f("pv-" + k, prices.cut.vip[k])}</div><div><label>Sale value</label>${f("ps-" + k, prices.sale[k])}</div></div>`).join("") +
+    `<div class="row" style="margin-top:16px"><button class="btn pri grow" data-act="savePrices">Save</button><button class="btn grow" data-act="defaultPrices">Defaults</button><button class="btn grow" data-act="close">Cancel</button></div>
+    <div class="muted small" style="margin-top:10px">Past entries keep the amounts they were saved with.</div>`);
+}
+function readPrices() {
+  const out = {sale: {}, cut: {regular: {}, vip: {}}};
+  for (const k of Object.keys(NAMES)) {
+    out.cut.regular[k] = +$("#pr-" + k).value; out.cut.vip[k] = +$("#pv-" + k).value; out.sale[k] = +$("#ps-" + k).value;
+    for (const [t, v] of [["Regular", out.cut.regular[k]], ["VIP", out.cut.vip[k]]]) {
+      if (!(v > 0)) return {err: `${NAMES[k]} (${t}): enter a price above 0.`};
+      if (v > out.sale[k]) return {err: `${NAMES[k]} (${t}): can’t be higher than the sale value.`};
+    }
+    if (!(out.sale[k] > 0)) return {err: `${NAMES[k]}: enter a sale value above 0.`};
+  }
+  return {ok: out};
+}
+let newType = "regular", repriceOn = false;
+
+/* ---------- import / export ---------- */
+function exportData() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}), file = new File([blob], "profiles.json", {type: "application/json"});
+  if (navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: "The Benefactor clients"}).catch(() => {}); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "profiles.json"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Exported profiles.json");
+}
+function importData(text) {
+  let d; try { d = JSON.parse(text); } catch (e) { return toast("That file isn’t valid JSON"); }
+  if (!d || typeof d !== "object" || Array.isArray(d)) return toast("That isn’t a profiles.json file");
+  const clean = {};
+  for (const [n, p] of Object.entries(d)) {
+    if (!p || typeof p !== "object" || !Array.isArray(p.history)) continue;
+    clean[n] = {type: p.type === "vip" ? "vip" : "regular", last: p.last || {}, history: p.history.filter(h => h && typeof h.cut === "number" && typeof h.sale === "number" && h.date), ...(p.notes ? {notes: String(p.notes)} : {})};
+  }
+  const n = Object.keys(clean).length; if (!n) return toast("No clients found in that file");
+  confirmSheet("Replace your clients?", `This file has ${n} client${n === 1 ? "" : "s"}. They will replace the ${Object.keys(data).length} on this phone (a backup copy is kept).`, "Replace", () => {
+    store.set("benefactor.backup", data); data = clean; S.cur = null; saveData(); resetInputs(); render(); toast(`Imported ${n} client${n === 1 ? "" : "s"}`);
+  });
+}
+
+/* ---------- navigation & events ---------- */
+let tab = "ledger";
+function render() { ({ledger: renderLedger, scores: renderScores, cut: renderCut, progress: renderProgress})[tab](); }
+function showTab(t) {
+  tab = t; document.querySelectorAll("main section").forEach(s => s.classList.toggle("on", s.id === "p-" + t));
+  document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  render(); window.scrollTo(0, 0);
+}
+let notesTimer;
+document.addEventListener("click", e => {
+  const tb = e.target.closest("[data-tab]"); if (tb) return showTab(tb.dataset.tab);
+  if (e.target.id === "sheet") return closeSheet();
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const a = el.dataset.act, p = profile();
+  switch (a) {
+    case "timer": timerSheet(); break;
+    case "menu": menuSheet(); break;
+    case "close": closeSheet(); break;
+    case "adj": timerAdjust(+el.dataset.d); break;
+    case "tgo": timerToggle(); break;
+    case "treset": timerReset(); break;
+    case "onsave": S.timerOnSave = !S.timerOnSave; saveSettings(); el.classList.toggle("on", S.timerOnSave); break;
+    case "wake": S.wake = !S.wake; saveSettings(); el.classList.toggle("on", S.wake); S.wake ? wakeIfWanted() : releaseWake(); break;
+    case "test": unlockAudio(); askNotify(); setTimeout(() => alertDone("Test alert: the timer will notify you like this"), 150); break;
+    case "newClient": newType = "regular"; clientSheet(false); break;
+    case "editClient": if (p) { newType = p.type; repriceOn = false; clientSheet(true); } break;
+    case "ctype": newType = el.dataset.t; document.querySelectorAll("[data-act=ctype]").forEach(b => b.classList.toggle("on", b.dataset.t === newType)); break;
+    case "reprice": repriceOn = !repriceOn; el.classList.toggle("on", repriceOn); break;
+    case "createClient": {
+      const name = $("#cName").value.trim(); if (!name) return toast("Enter a client name");
+      if (findName(name)) return toast(`'${findName(name)}' already exists`);
+      data[name] = {type: newType, last: {}, history: []}; S.cur = name; saveData(); saveSettings(); closeSheet(); resetInputs(); render(); toast("Client added"); break;
+    }
+    case "saveEdit": {
+      const name = $("#cName").value.trim(); if (!name) return toast("Enter a client name");
+      const clash = findName(name); if (clash && clash !== S.cur) return toast(`'${clash}' already exists`);
+      p.type = newType;
+      if (repriceOn) for (const h of p.history || []) { const t = entryTotals(newType, h.counts || {}, !!h.free); if (buildLines(newType, h.counts || {}).length) { h.cut = t.cut; h.sale = t.sale; } }
+      if (name !== S.cur) { data[name] = p; delete data[S.cur]; S.cur = name; }
+      saveData(); saveSettings(); closeSheet(); resetInputs(); render(); toast("Client updated"); break;
+    }
+    case "deleteClient": if (p) confirmSheet(`Delete ${S.cur}?`, `This removes the client and their ${p.history.length} entr${p.history.length === 1 ? "y" : "ies"}. It can’t be undone.`, "Delete", () => {
+      delete data[S.cur]; S.cur = null; saveData(); resetInputs(); render(); toast("Client deleted"); }); break;
+    case "pick": case "open": if (data[el.dataset.name]) { S.cur = el.dataset.name; saveSettings(); resetInputs(); if (a === "open" || tab === "ledger") showTab("ledger"); else render(); } break;
+    case "step": { const k = el.dataset.k; counts[k] = Math.max(0, (counts[k] || 0) + +el.dataset.d); $("#n-" + k).value = counts[k]; updateSummary(); break; }
+    case "free": freeOn = !freeOn; el.classList.toggle("on", freeOn); updateSummary(); break;
+    case "save": saveEntry(); break;
+    case "clear": resetInputs(); renderLedger(); break;
+    case "repeat": if (p && p.last && Object.values(p.last).some(Boolean)) { counts = {big: p.last.big || 0, avg: p.last.avg || 0, small: p.last.small || 0}; editIdx = null; renderLedger(); } else toast("No previous entry to repeat"); break;
+    case "cancelEdit": resetInputs(); renderLedger(); break;
+    case "entry": { const i = +el.dataset.i, h = p.history[i]; if (!h) break;
+      openSheet(`<h3>${esc(showWhen(h.date))}</h3><p class="muted" style="margin-top:0">${(h.counts.big || 0)} big · ${(h.counts.avg || 0)} avg · ${(h.counts.small || 0)} small — take ${whole(h.sale - h.cut)}</p>
+        <div class="gap"><button class="btn pri block" data-act="editEntry" data-i="${i}">Edit entry</button><button class="btn block danger" data-act="delEntry" data-i="${i}">Delete entry</button><button class="btn block" data-act="close">Close</button></div>`); break; }
+    case "editEntry": { const h = p.history[+el.dataset.i]; counts = {big: h.counts.big || 0, avg: h.counts.avg || 0, small: h.counts.small || 0}; freeOn = !!h.free; editIdx = +el.dataset.i; closeSheet(); renderLedger(); document.getElementById("bags").scrollIntoView({behavior: "smooth"}); break; }
+    case "delEntry": { const i = +el.dataset.i; confirmSheet("Delete this entry?", "It will be removed from this client’s history.", "Delete", () => { p.history.splice(i, 1); p.last = p.history.length ? p.history[p.history.length - 1].counts : {}; saveData(); resetInputs(); render(); toast("Entry deleted"); }); break; }
+    case "combined": S.combined = !S.combined; saveSettings(); renderProgress(); break;
+    case "prices": pricesSheet(); break;
+    case "savePrices": { const r = readPrices(); if (r.err) return toast(r.err); prices = r.ok; savePrices(); closeSheet(); render(); toast("Prices saved"); break; }
+    case "defaultPrices": prices = JSON.parse(JSON.stringify(DEFAULT_PRICES)); pricesSheet(); toast("Defaults loaded, tap Save to keep them"); break;
+    case "export": exportData(); break;
+    case "import": $("#file").click(); break;
+    case "install": if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; closeSheet(); } break;
+    case "wipe": confirmSheet("Erase everything?", "All clients, entries, notes and prices on this phone will be deleted. Export first if you want a copy.", "Erase", () => {
+      store.set("benefactor.backup", data); data = {}; prices = JSON.parse(JSON.stringify(DEFAULT_PRICES)); S.cur = null; saveData(); savePrices(); saveSettings(); resetInputs(); render(); toast("Everything erased"); }); break;
+  }
+});
+document.addEventListener("input", e => {
+  if (e.target.matches("input[data-k]")) { const v = parseInt(e.target.value, 10); counts[e.target.dataset.k] = isNaN(v) || v < 0 ? 0 : v; updateSummary(); }
+  if (e.target.id === "notes") { clearTimeout(notesTimer); const name = S.cur, v = e.target.value; notesTimer = setTimeout(() => { if (data[name]) { data[name].notes = v; saveData(); } }, 600); }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "client") { S.cur = e.target.value; saveSettings(); resetInputs(); renderLedger(); }
+  if (e.target.id === "rank") { S.rank = e.target.value; saveSettings(); renderScores(); }
+  if (e.target.id === "metric") { S.metric = e.target.value; saveSettings(); renderProgress(); }
+  if (e.target.id === "file" && e.target.files[0]) { const f = e.target.files[0]; f.text().then(importData); e.target.value = ""; closeSheet(); }
+});
+document.addEventListener("focusin", e => { if (e.target.matches("input[type=number][data-k]")) e.target.select(); });
+document.addEventListener("pointerdown", e => { if (e.target.id === "chart") chartTouch(e); });
+document.addEventListener("pointermove", e => { if (e.target.id === "chart" && e.buttons) chartTouch(e); });
+window.addEventListener("resize", () => { if (tab === "progress") renderProgress(); });
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; });
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+timerRestore();
+render();
+</script>
+</body>
+</html>

@@ -60,6 +60,16 @@ Change the files, bump `APP_VERSION` in `launder_app.pyw` and `AppVersion` in
 `TheBenefactor.iss`, then rebuild the .exe and recompile the installer.
 Publish `TheBenefactorSetup.exe` as a GitHub Release (not in the repository files).
 
+## Phone app
+
+`docs/` is an installable phone version (a web app, no app store). It has the Ledger, Scores, My cut and Progress pages, the timer (starts on save, cash register sound, vibrate and notification) and edit / delete for entries, with the same prices and rules as the desktop app.
+
+- Source is `mobile/app.html`. Run `python3 tools/build_mobile.py` to rebuild `docs/` (icons, manifest, service worker and `index.html`).
+- Turn on **Settings -> Pages -> Deploy from a branch -> main -> /docs** in the GitHub repo. The page is then at `https://<user>.github.io/<repo>/`.
+- On the phone: open that link, then Chrome menu -> *Install app* (Android) or Share -> *Add to Home Screen* (iPhone, in Safari).
+- Data stays on the phone (browser storage). **Export** in the menu saves `profiles.json`, the same file the desktop app uses, and **Import** reads one. Export now and then as a backup.
+- A phone pauses web pages that are closed or locked, so the timer alert is reliable only while the app is open (the "keep the screen on" switch helps).
+
 ## Look
 
 Version 1.11 uses a rounded, glossy "bubble" look (cards, buttons, fields, tabs). If it can't be
