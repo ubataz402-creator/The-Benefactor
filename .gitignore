@@ -13,3 +13,4 @@ TheBenefactorSetup.exe
 # Python
 __pycache__/
 *.pyc
+app/

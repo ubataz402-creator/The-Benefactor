@@ -1,10 +1,10 @@
 ; Inno Setup script for The Benefactor
-; Builds TheBenefactorSetup.exe from "The Benefactor.exe" + logo.ico.
+; Builds TheBenefactorSetup.exe from the "app" folder (made by build_exe.bat) + logo.ico.
 ; Clients are stored in %APPDATA%\The Benefactor, outside the install folder,
 ; so installing, updating or uninstalling never touches your client data.
 
 #define AppName "The Benefactor"
-#define AppVersion "2.8"
+#define AppVersion "2.9"
 #define AppExe "The Benefactor.exe"
 
 [Setup]
@@ -31,7 +31,7 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"

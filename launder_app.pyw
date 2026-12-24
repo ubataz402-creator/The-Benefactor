@@ -17,14 +17,10 @@ import math
 import os
 import base64
 import re
-import subprocess
 import sys
 import threading
 import time
 import traceback
-import urllib.error
-import urllib.request
-import webbrowser
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1021,7 +1017,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.8"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.9"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 PROGRESS_TAB = 2               # position of the Progress tab in the Ledger notebook
 
@@ -1342,6 +1338,8 @@ def check_latest_release(timeout=8):
     ("current", tag)          - you already have the newest
     ("none",)                 - nothing has been published yet
     ("error", message)        - couldn't check"""
+    import urllib.error                       # loaded only when you check for updates: it pulls in ssl and a lot more
+    import urllib.request
     req = urllib.request.Request(
         f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "The-Benefactor-update-check"})
@@ -3193,6 +3191,7 @@ def notify_done(title="The Benefactor", text="Timer finished"):
               "$t=[Windows.UI.Notifications.ToastNotification]::new($x);"
               "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
               "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)")
+        import subprocess
         done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps],
                               creationflags=0x08000000, timeout=30, capture_output=True)
         shown = done.returncode == 0
@@ -3256,6 +3255,7 @@ def spawn_notifier(epoch, settings_path):
     if os.name != "nt":
         return None
     try:
+        import subprocess
         if getattr(sys, "frozen", False):
             cmd = [sys.executable]
         else:
@@ -3399,6 +3399,17 @@ def button_scene(kind, w, h, state="normal"):
     return shapes, (w / 2, h / 2 + off, fg)
 
 
+_BUTTON_FONTS = {}
+
+
+def button_font(family, size):
+    """One font object per look, shared by every button (they used to make one each, ~30 at start-up)."""
+    key = (family, size)
+    if key not in _BUTTON_FONTS:
+        _BUTTON_FONTS[key] = tkfont.Font(family=family, size=size, weight="normal")
+    return _BUTTON_FONTS[key]
+
+
 class BubbleButton(tk.Canvas):
     """A rounded, glossy button drawn by hand. Supports the bits of ttk.Button the app uses:
     configure(text=...), state([...]) and a command."""
@@ -3407,8 +3418,7 @@ class BubbleButton(tk.Canvas):
         self.kind, self.command, self.text = kind, command, text
         self.disabled = self.hover = self.down = False
         self._applied = None                                 # the disabled state the pointer/picture were last set for
-        self.font = tkfont.Font(family=SEMI if kind == "acc" else FONT, size=9 if kind == "sml" else 10,
-                                weight="normal")
+        self.font = button_font(SEMI if kind == "acc" else FONT, 9 if kind == "sml" else 10)
         w, h = self.fit()
         super().__init__(parent, width=w, height=h, bg=PANEL, highlightthickness=0, bd=0, takefocus=1)
         self.bind("<Enter>", lambda e: self.flag("hover", True))
@@ -3499,7 +3509,7 @@ class BubbleCheck(tk.Canvas):
     def __init__(self, parent, text, variable, command=None):
         self.text, self.variable, self.command = text, variable, command
         self.hover = False
-        self.font = tkfont.Font(family=FONT, size=10)
+        self.font = button_font(FONT, 10)
         super().__init__(parent, width=34 + self.font.measure(text), height=24, bg=PANEL, highlightthickness=0,
                          bd=0, takefocus=1, cursor="hand2")
         self.bind("<Enter>", lambda e: self.set_hover(True))
@@ -3735,28 +3745,36 @@ class App:
         root.configure(bg=BG)
         root.minsize(860, 600)
         root.report_callback_exception = self.on_error
+        root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.center(START_W, START_H)                     # (dark and in its final place before anything is drawn)
         self.setup_style()
         self.setup_logo()
+        self.settings_file = os.path.join(os.path.dirname(os.path.abspath(path)), "settings.json")
+        self.settings = load_settings(self.settings_file)
+        self.score_dirty = True
+        self.start = None
+        if self.settings["start_screen"]:
+            # The launch screen goes up first and is painted right away; the ledger behind it is built after.
+            self.open_start()
+            root.update()                                 # maps the window, so the canvas has a real size
+            self.draw_start()
+            root.update()                                 # ...and paints the launch screen now
         self.build()
-        root.protocol("WM_DELETE_WINDOW", self.on_close)
-        self.center(START_W, START_H)
+        if self.start is not None:
+            tk.Misc.tkraise(self.start)                   # everything built after it would otherwise sit on top
         try:
             recent = recent_clients(L.load(self.path), 1)
             self.cur = recent[0] if recent else None      # open on the client you used last
         except Exception:
             self.cur = None
         self.refresh()
-        self.settings_file = os.path.join(os.path.dirname(os.path.abspath(path)), "settings.json")
-        self.settings = load_settings(self.settings_file)
         self.score_metric.set(self.settings["score_metric"])
         self.timer_total = self.timer_left = self.settings["timer_secs"]
         self.timer_on_save.set(self.settings["timer_on_save"])
         self.timer_show()
         self.timer_resume()
-        self.score_dirty = True
-        self.start = None
-        if self.settings["start_screen"]:
-            self.open_start()
+        if self.start is not None:
+            self.start.focus_set()
 
     # ----- setup -----
 
@@ -3918,7 +3936,8 @@ class App:
                    background=[("active", field), ("pressed", field)],
                    foreground=[("readonly", TEXT), ("disabled", MUTED)])
             st.configure("TNotebook", bordercolor=PANEL, lightcolor=PANEL, darkcolor=PANEL)
-            self.check_bubble()
+            if not getattr(sys, "frozen", False):
+                self.check_bubble()                  # a packaged exe always carries the same Tk, so only check source runs
             self.bubble = True
             set_bubble(True)
         except Exception:
@@ -5290,6 +5309,7 @@ class App:
                 msg += f"\n\nWhat's new:\n{notes}"
             msg += "\n\nOpen the download page?"
             if messagebox.askyesno("Update available", msg):
+                import webbrowser
                 webbrowser.open(url)
         elif kind == "current":
             messagebox.showinfo("The Benefactor", f"You're up to date.\n\nYou have v{APP_VERSION} (newest: {result[1]}).")

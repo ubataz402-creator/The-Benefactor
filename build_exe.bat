@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 title Build The Benefactor
 
-echo Building "The Benefactor.exe" ...
+echo Building "The Benefactor" (a folder with The Benefactor.exe inside) ...
 echo.
 
 if not exist launder_app.pyw (
@@ -37,9 +37,11 @@ if errorlevel 1 (
 echo.
 
 rem Remove the old build first, so we can tell for sure that a new one was made.
+rem (An older single-file build is removed too, the installer now ships the "app" folder instead.)
 if exist "The Benefactor.exe" del /F /Q "The Benefactor.exe" >nul 2>&1
-if exist "The Benefactor.exe" (
-  echo Can't replace "The Benefactor.exe" - it is still open.
+if exist app rmdir /s /q app >nul 2>&1
+if exist app (
+  echo Can't replace the "app" folder - the app is still open.
   echo Close the app completely ^(check the taskbar^), then run this again.
   goto :fail
 )
@@ -53,15 +55,16 @@ if errorlevel 1 goto :fail
 
 echo.
 echo Step 2 of 2: building the app (this takes a minute or two) ...
+rem A folder build (--onedir) starts much faster than a single .exe, which has to unpack itself on every launch.
 copy /Y launder_app.pyw benefactor_main.py >nul
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name "The Benefactor" --icon "logo.ico" benefactor_main.py
+python -m PyInstaller --noconfirm --clean --onedir --windowed --name "The Benefactor" --icon "logo.ico" benefactor_main.py
 set RESULT=%errorlevel%
 del benefactor_main.py >nul 2>&1
 if not "%RESULT%"=="0" goto :fail
 
-copy /Y "dist\The Benefactor.exe" "The Benefactor.exe" >nul
-if not exist "The Benefactor.exe" (
-  echo The build finished but the new .exe couldn't be copied here. Antivirus may have blocked it.
+xcopy /E /I /Y /Q "dist\The Benefactor" app >nul
+if not exist "app\The Benefactor.exe" (
+  echo The build finished but the new app folder couldn't be copied here. Antivirus may have blocked it.
   echo Look for it in the "dist" folder.
   goto :fail
 )
@@ -71,10 +74,11 @@ del "The Benefactor.spec" >nul 2>&1
 
 echo.
 echo Done! New build made:
-for %%F in ("The Benefactor.exe") do echo   %%~fF   ^(%%~tF^)
+for %%F in ("app\The Benefactor.exe") do echo   %%~fF   ^(%%~tF^)
 echo.
 echo Open it and check the title bar says the version shown above, and that the
 echo bottom right says where your clients are saved.
+echo Then compile TheBenefactor.iss to make the installer ^(it packs the whole "app" folder^).
 echo.
 pause
 exit /b 0
