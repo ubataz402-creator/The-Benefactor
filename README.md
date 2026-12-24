@@ -101,6 +101,7 @@ run `python launder_app.pyw --classic` or set the environment variable `BENEFACT
 - **v2.5**: saving a new entry starts the timer from the top (tick "Start on save" in the timer box to turn that off). Editing an old entry does not start it.
 - **v2.6**: the timer notifies you when it ends even if the window is closed: starting it launches a small hidden helper that waits and shows a Windows notification (plus a sound). Reopening the app picks a running timer back up. "Test alert" checks that notifications reach you. Full-screen games can hide Windows toasts (Focus Assist), so the sound is the backup.
 - **v2.7**: the timer's alert sound is a cash register (embedded in the app; swap it with `tools/embed_sound.py`). The notification itself is silent so you only hear one sound.
+- **v2.8**: snappier window. The timer only changes what is on screen once a second instead of four times; buttons no longer repaint when nothing about them changed; switching client no longer re-reads the file or rebuilds the other pages; the Progress graph, Scoreboard graph and My cut graph are only redrawn when you can see them; and the unused full-window background layer that slowed every resize is gone.
 - **v1.32**: the app opens on the client you used last, and a "Recent" row under the client picker has quick buttons for the three most recently used clients.
 
 - **Graphics** (v1.23): buttons, tiles, tick boxes and graph dots are now smooth anti-aliased pictures instead of jagged drawn shapes. If the pictures cannot load, the app falls back to the old drawn shapes.

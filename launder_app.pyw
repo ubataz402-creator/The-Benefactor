@@ -1021,8 +1021,9 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.7"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.8"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
+PROGRESS_TAB = 2               # position of the Progress tab in the Ledger notebook
 
 # ---------- logo (The Benefactor), embedded so no extra files are needed ----------
 LOGO_ICON_B64 = (
@@ -3405,6 +3406,7 @@ class BubbleButton(tk.Canvas):
     def __init__(self, parent, text="", command=None, kind="btn"):
         self.kind, self.command, self.text = kind, command, text
         self.disabled = self.hover = self.down = False
+        self._applied = None                                 # the disabled state the pointer/picture were last set for
         self.font = tkfont.Font(family=SEMI if kind == "acc" else FONT, size=9 if kind == "sml" else 10,
                                 weight="normal")
         w, h = self.fit()
@@ -3438,11 +3440,17 @@ class BubbleButton(tk.Canvas):
             self.command()
 
     def configure(self, cnf=None, **kw):
+        if not (cnf or kw):
+            return super().configure()                       # just asking for the options
         if "text" in kw:
-            self.text = kw.pop("text")
-            w, h = self.fit()
-            kw.update(width=w, height=h)
-        result = super().configure(cnf, **kw) if (cnf or kw) else super().configure()
+            new = kw.pop("text")
+            if new != self.text:
+                self.text = new
+                w, h = self.fit()
+                kw.update(width=w, height=h)
+            if not (cnf or kw):
+                return None                                  # same words: nothing to repaint
+        result = super().configure(cnf, **kw)
         self.draw()
         return result
 
@@ -3454,7 +3462,9 @@ class BubbleButton(tk.Canvas):
                 self.disabled = True
             elif s == "!disabled":
                 self.disabled = False
-        self.configure(cursor="arrow" if self.disabled else "hand2")
+        if self._applied != self.disabled:                   # this is called for ~10 buttons on every refresh
+            self._applied = self.disabled
+            self.configure(cursor="arrow" if self.disabled else "hand2")
         return ()
 
     def draw(self):
@@ -3967,12 +3977,8 @@ class App:
         root = self.root
         root.columnconfigure(2, weight=1)
         root.rowconfigure(1, weight=1)
-        self.bg_cv = tk.Canvas(root, bg=BG, highlightthickness=0, bd=0)    # engraved banknote border
-        self.bg_cv.place(x=0, y=0, relwidth=1, relheight=1)
-        self._bg_job = None
-        self._bg_size = None
-        root.bind("<Configure>", self.on_root_resize, add="+")
-
+        # (the window itself is already BG coloured: a full-window canvas painting the same flat colour behind
+        # everything only made every resize slower)
         top = ttk.Frame(root)
         top.grid(row=0, column=0, columnspan=3, sticky="ew", padx=MARGIN, pady=(16, 16))
         head = ttk.Frame(top)
@@ -4041,6 +4047,7 @@ class App:
         self.edit_client_btn.pack(side="right", padx=(0, 8))
         self.recent_row = ttk.Frame(cc, style="Card.TFrame")
         self.recent_row.pack(fill="x", pady=(10, 0))
+        self._recent_key = None
 
         # --- bags card ---
         bc = self.card(left, "Bags")
@@ -4154,6 +4161,7 @@ class App:
         self.chart_hits = []
         self._chart_job = None
         self._chart_size = None
+        self._chart_dirty = True
         self.chart.bind("<Configure>", self.on_chart_resize)
         self.chart.bind("<Motion>", self.on_chart_move)
         self.chart.bind("<Leave>", lambda e: self.chart.delete("tip"))
@@ -4234,6 +4242,7 @@ class App:
         self.podium.pack(fill="x", pady=(0, 8))
         self._podium_job = None
         self._podium_size = None
+        self._podium_stale = False
         self.podium.bind("<Configure>", self.on_podium_resize)
         cols = [("rank", "#", 44, "center"), ("client", "Client", 150, "w"), ("tier", "Tier", 84, "w"),
                 ("n", "Deposits", 70, "e"), ("total", "Total deposited", 118, "e"), ("share", "Share", 60, "e"),
@@ -4265,6 +4274,7 @@ class App:
         self.cut_cv.pack(fill="x", pady=(0, 8))
         self._cut_job = None
         self._cut_size = None
+        self._cut_stale = False
         self.cut_cv.bind("<Configure>", self.on_cut_resize)
         cols = [("client", "Client", 150, "w"), ("type", "Type", 70, "w"), ("n", "Entries", 64, "e"),
                 ("free", "Free", 56, "e"), ("take", "My take", 110, "e"), ("avg", "Avg per entry", 110, "e"),
@@ -4304,11 +4314,15 @@ class App:
 
     def draw_cut(self):
         self._cut_job = None
+        if getattr(self, "page", "ledger") != "cut":
+            self._cut_stale = True                   # not on screen: draw it when the page is opened
+            return
         cv = self.cut_cv
         w, h = cv.winfo_width(), cv.winfo_height()
         if w < 50 or h < 50:
             return
         self._cut_size = (w, h)
+        self._cut_stale = False
         paint_scene(cv, build_cut_scene(self.cut_rows, self.cut_tot, w, h))
 
     def debug_time(self, what, t0):
@@ -4328,10 +4342,14 @@ class App:
         if page == "score":
             if self.score_dirty:
                 self.render_score()
+            elif self._podium_stale:
+                self.draw_podium()                   # the window was resized while this page was hidden
             self.score_page.tkraise()
         elif page == "cut":
             if self.cut_dirty:
                 self.render_cut()
+            elif self._cut_stale:
+                self.draw_cut()
             self.cut_page.tkraise()
         else:
             self.ledger_page.tkraise()
@@ -4377,11 +4395,15 @@ class App:
 
     def draw_podium(self):
         self._podium_job = None
+        if getattr(self, "page", "ledger") != "score":
+            self._podium_stale = True                # not on screen: draw it when the page is opened
+            return
         cv = self.podium
         w, h = cv.winfo_width(), cv.winfo_height()
         if w < 50 or h < 50:
             return
         self._podium_size = (w, h)
+        self._podium_stale = False
         paint_scene(cv, build_ranking(self.score_rows, w, h, self.score_metric.get()))
 
     def on_score_sort(self, metric):
@@ -4398,7 +4420,7 @@ class App:
         if sel and sel[0].startswith("s") and sel[0][1:] in self.data:
             self.cur = sel[0][1:]
             self.reset_inputs()
-            self.refresh()
+            self.refresh(reload=False)
             self.show_page("ledger")
             self.tabs.select(0)
 
@@ -4470,6 +4492,7 @@ class App:
         self.chart_hits = []
         if w < 50 or h < 50:
             return  # not laid out yet; <Configure> will call us again
+        self._chart_dirty = False
         series = build_series(self.data, self.metric.get(), self.combined.get())
         prims, self.chart_hits = build_scene(series, w, h, self.cur)
         sprite_dot = False
@@ -4628,6 +4651,8 @@ class App:
         if name:
             data[name]["notes"] = text
             self.write(data)
+            if name in self.data:
+                self.data[name]["notes"] = text      # switching client no longer re-reads the file
             self.notes_state.configure(text="Saved.")
 
     def show_notes(self):
@@ -4658,6 +4683,7 @@ class App:
         self.timer_running = False
         self.timer_end = 0.0
         self.timer_job = self.timer_flash_job = self.timer_proc = None
+        self._timer_shown = {}                                # what the timer widgets are showing right now
         card = ttk.Frame(side, style="Bubble.TFrame", padding=(10, 12))
         card.pack(fill="x", pady=(20, 0))
         ttk.Label(card, text="Timer", style="Head.TLabel").pack(anchor="w")
@@ -4682,22 +4708,33 @@ class App:
                                                 daemon=True).start()).pack(anchor="w", pady=(8, 0))
 
     def timer_show(self):
-        """Redraw the clock, the caption and the window title."""
+        """Redraw the clock, the caption and the window title. It runs four times a second but the clock only
+        changes once a second, so each piece is touched only when its text is different from what is showing."""
         left = self.timer_left
-        self.timer_lbl.configure(text=fmt_clock(left))
+        clock = fmt_clock(left)
         h, m = divmod(self.timer_total // 60, 60)
         length = " ".join(x for x in (f"{h} h" if h else "", f"{m} min" if m else "") if x)
         if self.timer_running:
-            self.timer_sub.configure(text=f"Running  \u00b7  {length}")
+            sub = f"Running  \u00b7  {length}"
         elif left <= 0:
-            self.timer_sub.configure(text="Time is up")
+            sub = "Time is up"
         elif left < self.timer_total:
-            self.timer_sub.configure(text=f"Paused  \u00b7  {length}")
+            sub = f"Paused  \u00b7  {length}"
         else:
-            self.timer_sub.configure(text=f"Set for {length}")
-        self.timer_go.configure(text="Pause" if self.timer_running else "Start")
+            sub = f"Set for {length}"
+        go = "Pause" if self.timer_running else "Start"
         base = f"The Benefactor  v{APP_VERSION}"
-        self.root.title(f"{fmt_clock(left)}  \u00b7  {base}" if (self.timer_running or left <= 0) else base)
+        title = f"{clock}  \u00b7  {base}" if (self.timer_running or left <= 0) else base
+        shown = self._timer_shown
+        if shown.get("clock") != clock:
+            self.timer_lbl.configure(text=clock)
+        if shown.get("sub") != sub:
+            self.timer_sub.configure(text=sub)
+        if shown.get("go") != go:
+            self.timer_go.configure(text=go)
+        if shown.get("title") != title:
+            self.root.title(title)
+        shown.update(clock=clock, sub=sub, go=go, title=title)
 
     def timer_adjust(self, delta):
         new_total = clamp_timer(self.timer_total + delta)
@@ -4832,27 +4869,18 @@ class App:
         finally:
             self.root.destroy()
 
-    def on_root_resize(self, event):
-        if event.widget is not self.root or (event.width, event.height) == self._bg_size:
-            return                                   # moving the window is not a resize: do nothing
-        if self._bg_job:
-            self.root.after_cancel(self._bg_job)
-        self._bg_job = self.root.after(120, self.draw_bg)
-
-    def draw_bg(self):
-        self._bg_job = None
-        size = (self.root.winfo_width(), self.root.winfo_height())
-        if size != self._bg_size and size[0] > 50 and size[1] > 50:
-            self._bg_size = size
-            paint_scene(self.bg_cv, build_banknote(*size))
-
-    def on_tab_changed(self, _event=None):
+    def current_tab(self):
         try:
-            cur = self.tabs.index(self.tabs.select())
+            return self.tabs.index(self.tabs.select())
         except tk.TclError:
-            cur = 0
+            return 0
+
+    def on_tab_changed(self, event=None):
+        cur = self.current_tab()
         for i, tile in enumerate(self.tiles):
             tile.set_active(i == cur)
+        if event is not None and cur == PROGRESS_TAB and self._chart_dirty:
+            self.root.after_idle(self.draw_chart)      # the graph was not redrawn while you could not see it
 
     def update_tiles(self):
         p = self.profile()
@@ -4884,16 +4912,20 @@ class App:
         self.refresh()
         self.where.set(f"Refreshed {datetime.now():%I:%M:%S %p}  \u00b7  {self.where.get()}")
 
-    def refresh(self):
+    def refresh(self, reload=True):
+        """Redraw the Ledger. reload=False is for switching client: nothing on disk changed, so keep the data
+        already in memory and leave the pages that only depend on the data (All clients, Scoreboard, My cut) alone."""
         if self.notes_dirty and self.notes_for != self.cur:
             self.flush_notes()                      # you switched client with unsaved notes
-        self.data = L.load(self.path)
-        self.names = sorted(self.data, key=str.lower)
-        n = len(self.names)
-        self.where.set(f"{n} client{'' if n == 1 else 's'} loaded  \u00b7  saved in: {self.path}")
+        if reload:
+            self.data = L.load(self.path)
+            self.names = sorted(self.data, key=str.lower)
+            n = len(self.names)
+            self.where.set(f"{n} client{'' if n == 1 else 's'} loaded  \u00b7  saved in: {self.path}")
         if self.cur not in self.data:
             self.cur = self.names[0] if self.names else None
-        self.combo.configure(values=[f"{n}  ({L.label(self.data[n]['type'])})" for n in self.names])
+        if reload:
+            self.combo.configure(values=[f"{n}  ({L.label(self.data[n]['type'])})" for n in self.names])
         if self.cur:
             self.combo.current(self.names.index(self.cur))
         else:
@@ -4921,12 +4953,16 @@ class App:
         self.update_tiles()
         for tree, cols in ((self.calc_tree, self.calc_cols), (self.hist_tree, self.hist_cols)):
             tree.heading("cut", text=self.label())
-        self.render_all()
-        self.draw_chart()
+        self.render_all(data_changed=reload)
+        self._chart_dirty = True
+        if self.current_tab() == PROGRESS_TAB:
+            self.draw_chart()                       # otherwise it is drawn when you open the Progress tab
 
-    def render_all(self):
+    def render_all(self, data_changed=True):
         self.render_calc()
         self.render_history()
+        if not data_changed:
+            return
         self.render_clients()
         self.score_dirty = True
         self.cut_dirty = True
@@ -5010,9 +5046,12 @@ class App:
 
     def render_recent(self):
         """Quick buttons for the clients with the newest entries."""
+        names = recent_clients(self.data, 3)
+        if tuple(names) == self._recent_key:
+            return                                   # same three clients: keep the buttons we have
+        self._recent_key = tuple(names)
         for w in self.recent_row.winfo_children():
             w.destroy()
-        names = recent_clients(self.data, 3)
         if not names:
             return
         ttk.Label(self.recent_row, text="Recent", style="Muted.TLabel").pack(side="left", padx=(0, 8))
@@ -5025,14 +5064,14 @@ class App:
         if name in self.data and name != self.cur:
             self.cur = name
             self.reset_inputs()
-            self.refresh()
+            self.refresh(reload=False)
 
     def on_pick_client(self, _event=None):
         i = self.combo.current()
         if 0 <= i < len(self.names):
             self.cur = self.names[i]
             self.reset_inputs()
-            self.refresh()
+            self.refresh(reload=False)
 
     def ask_new_client(self):
         return NewClientDialog(self.root).show()
@@ -5323,7 +5362,7 @@ class App:
         if sel and sel[0].isdigit() and int(sel[0]) < len(self.names):
             self.cur = self.names[int(sel[0])]
             self.reset_inputs()
-            self.refresh()
+            self.refresh(reload=False)
             self.tabs.select(0)
 
 
