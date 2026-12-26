@@ -1017,7 +1017,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.9"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.10"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 PROGRESS_TAB = 2               # position of the Progress tab in the Ledger notebook
 
@@ -1911,6 +1911,25 @@ def load_settings(path):
     except (OSError, ValueError):
         pass
     return out
+
+
+# ---------- your own notepad (not tied to any client) ----------
+
+def load_notepad(path):
+    """The notepad is plain text kept in its own file beside your client data. Missing or unreadable = empty."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def save_notepad(path, text):
+    """Write to a temporary file first, then swap it in, so a crash mid-save can't wipe the notepad."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
 
 
 # ---------- timer notification that works with the window closed ----------
@@ -3740,6 +3759,10 @@ class App:
         self.notes_for = None      # the client whose text is in the notes box
         self.notes_dirty = False   # typed but not yet saved
         self._notes_job = None
+        self.pad_dirty = False     # your own notepad: typed but not yet saved
+        self._pad_job = None
+        self.pad_saved = ""        # what the notepad file holds right now
+        self.pad_path = os.path.join(os.path.dirname(os.path.abspath(path)), "notepad.txt")
 
         root.title(f"The Benefactor  v{APP_VERSION}")
         root.configure(bg=BG)
@@ -4112,6 +4135,28 @@ class App:
         self.repeat_btn.pack(side="left", padx=8)
         self.clear_btn = button(btns, text="Clear", command=self.on_clear)
         self.clear_btn.pack(side="left")
+
+        # --- my notepad: for you, not tied to any client ---
+        pc = self.card(left, "My notepad")
+        pc.pack(fill="both", expand=True, pady=(12, 0))
+        pbar = ttk.Frame(pc, style="Card.TFrame")
+        pbar.pack(side="bottom", fill="x", pady=(8, 0))
+        self.pad_state = ttk.Label(pbar, text="Just for you, not tied to any client", style="Muted.TLabel")
+        self.pad_state.pack(side="left")
+        pbox = ttk.Frame(pc, style="Inset.TFrame", padding=6)
+        pbox.pack(fill="both", expand=True)
+        self.pad_text = tk.Text(pbox, wrap="word", height=4, width=10, bg=FIELD, fg=TEXT, insertbackground=GOLD2,
+                                selectbackground=LINE, selectforeground=TEXT, relief="flat", bd=0,
+                                highlightthickness=0, font=(FONT, 10), padx=6, pady=4, undo=True)
+        pscroll = ttk.Scrollbar(pbox, orient="vertical", command=self.pad_text.yview)
+        self.pad_text.configure(yscrollcommand=pscroll.set)
+        pscroll.pack(side="right", fill="y")
+        self.pad_text.pack(side="left", fill="both", expand=True)
+        self.pad_saved = load_notepad(self.pad_path)
+        self.pad_text.insert("1.0", self.pad_saved)
+        self.pad_text.edit_reset()
+        for ev in ("<KeyRelease>", "<<Paste>>", "<<Cut>>"):
+            self.pad_text.bind(ev, self.on_pad_edit, add="+")
 
         # --- this entry ---
         ec = self.card(right, "This entry")
@@ -4694,6 +4739,35 @@ class App:
             self.notes_text.configure(state="disabled")
         self.notes_btn.state(["!disabled" if p else "disabled"])
 
+    # ----- my notepad -----
+
+    def on_pad_edit(self, _event=None):
+        if self.pad_text.get("1.0", "end-1c") == self.pad_saved:
+            return                                          # arrow keys, copy, etc.: nothing changed
+        self.pad_dirty = True
+        self.pad_state.configure(text="Unsaved changes...")
+        if self._pad_job:
+            self.root.after_cancel(self._pad_job)
+        self._pad_job = self.root.after(1000, self.flush_pad)    # saves itself a second after you stop typing
+
+    def flush_pad(self):
+        """Save the notepad (no-op when nothing changed). If the file can't be written it says so and tries again."""
+        if self._pad_job:
+            self.root.after_cancel(self._pad_job)
+            self._pad_job = None
+        if not self.pad_dirty:
+            return
+        text = self.pad_text.get("1.0", "end-1c")
+        try:
+            save_notepad(self.pad_path, text)
+        except OSError:
+            self.pad_state.configure(text="Couldn't save the notepad, trying again...")
+            self._pad_job = self.root.after(5000, self.flush_pad)
+            return
+        self.pad_saved = text
+        self.pad_dirty = False
+        self.pad_state.configure(text="Saved")
+
     # ----- hour timer -----
 
     def build_timer(self, side):
@@ -4884,7 +4958,10 @@ class App:
 
     def on_close(self):
         try:
-            self.flush_notes()
+            try:
+                self.flush_notes()
+            finally:
+                self.flush_pad()
         finally:
             self.root.destroy()
 
