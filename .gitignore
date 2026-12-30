@@ -14,3 +14,4 @@ TheBenefactorSetup.exe
 __pycache__/
 *.pyc
 app/
+bot_config.json

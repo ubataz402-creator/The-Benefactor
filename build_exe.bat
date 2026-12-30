@@ -14,6 +14,10 @@ if not exist launder.py (
   echo Can't find launder.py. It needs to be in this folder too.
   goto :fail
 )
+if not exist scoring.py (
+  echo Can't find scoring.py. It needs to be in this folder too.
+  goto :fail
+)
 if not exist logo.ico (
   echo Can't find logo.ico. Run make_shortcut.py once first - it creates logo.ico.
   goto :fail

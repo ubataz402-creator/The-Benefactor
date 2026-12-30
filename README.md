@@ -9,6 +9,8 @@ client profiles (VIP / Regular), history, lifetime totals and a progress graph.
 |---|---|
 | `launder_app.pyw` | The app window (the main program) |
 | `launder.py` | Prices, profile saving and the command-line version |
+| `scoring.py` | The scoreboard, tier and My cut numbers (used by the app and the Discord bot) |
+| `bot/` | The Discord bot (see `bot/README.md`) |
 | `make_shortcut.py` | Creates `logo.ico` and a shortcut with the logo icon |
 | `build_exe.bat` | Builds the `app` folder (`app\The Benefactor.exe` plus its support files) |
 | `TheBenefactor.iss` | Inno Setup script that builds `TheBenefactorSetup.exe` |
@@ -106,6 +108,7 @@ run `python launder_app.pyw --classic` or set the environment variable `BENEFACT
 - **v2.8**: snappier window. The timer only changes what is on screen once a second instead of four times; buttons no longer repaint when nothing about them changed; switching client no longer re-reads the file or rebuilds the other pages; the Progress graph, Scoreboard graph and My cut graph are only redrawn when you can see them; and the unused full-window background layer that slowed every resize is gone.
 - **v2.9**: faster start. The packaged app is now a folder build (no unpacking on each launch, so the installer ships the `app` folder); the launch screen is drawn first and the ledger is built behind it; update-check and notification code is only loaded when used; the one-time layout self-check is skipped in the packaged app; buttons share their fonts.
 - **v2.10**: **My notepad** on the Ledger, under the Bags card. A notebook just for you, not tied to any client. It saves itself a second after you stop typing (and when you close the app) into `notepad.txt` in the same folder as `profiles.json`, so it is never mixed into client data.
+- **v2.11**: the scoreboard, tier and My cut calculations moved into `scoring.py` so the new Discord bot (`bot/`) uses exactly the same numbers. Nothing changes in the app; keep `scoring.py` next to `launder_app.pyw`. Adds the **Discord bot**: members of your server get view-only `/client` and `/scoreboard`; `/mycut` and `/entry` are for you alone.
 - **v1.32**: the app opens on the client you used last, and a "Recent" row under the client picker has quick buttons for the three most recently used clients.
 
 - **Graphics** (v1.23): buttons, tiles, tick boxes and graph dots are now smooth anti-aliased pictures instead of jagged drawn shapes. If the pictures cannot load, the app falls back to the old drawn shapes.

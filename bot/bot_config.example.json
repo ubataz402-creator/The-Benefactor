@@ -1,0 +1,7 @@
+{
+  "token": "PASTE-YOUR-BOT-TOKEN-HERE",
+  "owner_id": 0,
+  "guild_id": 0,
+  "members_can": ["client", "scoreboard"],
+  "public_replies": true
+}
