@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # launder.py and scoring.py (the app's own code) live in the main project folder. Look there, and also in the
 # folder these bot files are in, so it works whether the bot sits in a "bot" folder or right beside them.
@@ -29,8 +29,9 @@ except ImportError as _e:
 VIEW_COMMANDS = ("client", "scoreboard")            # what members get by default (view only)
 MEMBER_COMMANDS = VIEW_COMMANDS + ("timer",)        # everything "members_can" is allowed to list
 WORKER_COMMANDS = ("client", "scoreboard", "entry", "timer")   # what the laundry worker role gets (everything but yours)
-OWNER_COMMANDS = ("mycut", "newclient")             # only you; nothing in the config can open these up
-PRIVATE_COMMANDS = ("mycut", "newclient", "entry")  # replies only the person who asked can see
+OWNER_COMMANDS = ("mycut", "newclient", "workers")  # only you; nothing in the config can open these up
+PRIVATE_COMMANDS = ("mycut", "newclient", "workers", "entry")   # replies only the person who asked can see
+PERIODS = {"today": "Today", "week": "Last 7 days", "month": "Last 30 days", "all": "All time"}
 TIMER_DEFAULT_MIN = 60
 TIMER_MAX_MIN = 720
 PLACEHOLDER = "PASTE-YOUR-BOT-TOKEN-HERE"
@@ -264,6 +265,74 @@ def mycut_card(data):
             "footer": f"{tot['clients']} client{'' if tot['clients'] == 1 else 's'}"}
 
 
+def worker_report(data, since=None):
+    """Add up every entry that was saved through the bot, per person: {id: stats}, plus the entries themselves
+    (oldest first). Entries typed in the desktop app have no name on them, so they aren't counted here."""
+    people, rows = {}, []
+    for client, p in data.items():
+        for h in (p.get("history") or []) if isinstance(p, dict) else []:
+            if not isinstance(h, dict) or not (h.get("by_id") or h.get("by")):
+                continue
+            when = S.parse_when(h.get("date"))
+            if when is None or (since is not None and when < since):
+                continue
+            rows.append((when, client, h))
+    rows.sort(key=lambda r: r[0])
+    for when, client, h in rows:
+        who = str(h.get("by_id") or "name:" + str(h.get("by")))
+        w = people.setdefault(who, {"id": who, "name": "", "entries": 0, "bags": 0, "sale": 0, "take": 0, "free": 0, "last": when})
+
+        def num(v):
+            return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+        counts = h.get("counts") if isinstance(h.get("counts"), dict) else {}
+        w["name"] = clean(h.get("by") or "unknown", 40)      # the newest name wins, so a nickname change follows them
+        w["entries"] += 1
+        w["bags"] += sum(num(counts.get(k)) for k in ("big", "avg", "small"))
+        w["sale"] += num(h.get("sale"))
+        w["take"] += num(h.get("sale")) - num(h.get("cut"))
+        w["free"] += 1 if h.get("free") else 0
+        w["last"] = when
+    return people, rows
+
+
+def workers_card(cfg, data, period="week", now=None, limit=15):
+    """For you only: who saved how much through the bot, and the latest entries."""
+    now = now or datetime.now()
+    period = period if period in PERIODS else "week"
+    since = {"today": now.replace(hour=0, minute=0, second=0, microsecond=0), "week": now - timedelta(days=7),
+             "month": now - timedelta(days=30), "all": None}[period]
+    people, rows = worker_report(data, since)
+    role = (f"Laundry worker role: <@&{cfg.worker_role_id}>" if cfg.worker_role_id
+            else "No laundry worker role is set yet (add worker_role_id to the bot's settings).")
+    title = f"Workers \u00b7 {PERIODS[period].lower()}"
+    if not people:
+        return {"title": title, "description": "No entries saved through the bot in this period yet.\n" + role}
+    ranked = sorted(people.values(), key=lambda w: (-w["entries"], -w["sale"], w["name"].lower()))
+    shown = ranked[:limit]
+
+    def label(w):
+        return clean(w["name"], 16) + (" (you)" if w["id"] == str(cfg.owner_id) else "")
+    cells = [(label(w), str(w["entries"]), str(w["bags"]), S.whole(w["sale"]), S.whole(w["take"])) for w in shown]
+    if len(ranked) > 1:
+        cells.append(("All", str(sum(w["entries"] for w in ranked)), str(sum(w["bags"] for w in ranked)),
+                      S.whole(sum(w["sale"] for w in ranked)), S.whole(sum(w["take"] for w in ranked))))
+    head = ("Worker", "Entries", "Bags", "Sale", "My take")
+    wd = [max(len(c[i]) for c in cells + [head]) for i in range(5)]
+    fmt = lambda c: f"{c[0]:<{wd[0]}}  " + "  ".join(f"{c[i]:>{wd[i]}}" for i in range(1, 5))
+    lines = [fmt(head)] + [fmt(c) for c in cells]
+    latest = []
+    for when, client, h in reversed(rows[-5:]):
+        c = h.get("counts") if isinstance(h.get("counts"), dict) else {}
+        bags = ", ".join(f"{c[k]} {k}" for k in ("big", "avg", "small") if isinstance(c.get(k), int) and c.get(k))
+        latest.append(f"{clean(h.get('by') or 'unknown', 20)} \u00b7 {clean(client, 24)} \u00b7 {bags or 'no bags'}"
+                      + (" \u00b7 free" if h.get("free") else "") + f" \u00b7 {short_when(when.strftime('%Y-%m-%d %H:%M'))}")
+    n = sum(w["entries"] for w in ranked)
+    more = f"  \u00b7  showing the top {limit}" if len(ranked) > limit else ""
+    return {"title": title, "description": "```\n" + "\n".join(lines) + "\n```\n" + role,
+            "fields": [_field("Latest entries", "\n".join(latest), inline=False)],
+            "footer": f"{n} entr{'y' if n == 1 else 'ies'} saved through the bot{more}  \u00b7  entries typed in the app aren't counted"}
+
+
 # ---------- writing (entries and new clients) ----------
 
 def _save_json(path, data):
@@ -325,9 +394,10 @@ def entry_form_info(cfg, name):
     return key, {k: last.get(k, 0) for k in ("big", "avg", "small")}
 
 
-def add_entry(cfg, name, big=0, avg=0, small=0, free=False, now=None, show_take=True, by=None):
+def add_entry(cfg, name, big=0, avg=0, small=0, free=False, now=None, show_take=True, by_id=None, by_name=None):
     """Save an entry exactly the way the desktop app does (same prices, same fields, same date format).
-    show_take=False (for the laundry workers) leaves your take and the sale value out of the reply."""
+    show_take=False (for the laundry workers) leaves your take and the sale value out of the reply.
+    by_id / by_name (who ran the command) are stored on the entry, so /workers can add up each person's work."""
     now = now or datetime.now()
     counts = {"big": big, "avg": avg, "small": small}
     for k, v in counts.items():
@@ -343,13 +413,16 @@ def add_entry(cfg, name, big=0, avg=0, small=0, free=False, now=None, show_take=
         ctype = profile.get("type", "regular")
         cut, sale = L.entry_totals(ctype, counts, bool(free))
         entry = {"date": now.strftime("%Y-%m-%d %H:%M"), "counts": counts, "cut": cut, "sale": sale, "free": bool(free)}
+        if by_id is not None:
+            entry["by"] = clean(by_name or "unknown", 40)    # the app keeps these two fields when you edit the entry
+            entry["by_id"] = str(by_id)
         profile.setdefault("history", []).append(entry)
         profile["last"] = dict(counts)
         _save_json(cfg.data_file, data)
         back = read_data(cfg.data_file).get(key, {}).get("history", [])
         if entry not in back[-3:]:
             raise UserError("I tried to save that but couldn't confirm it. Check the app before trying again.")
-        _log(cfg, f"{clean(key, 40)} | big {big} avg {avg} small {small} | free={bool(free)} | by {clean(by or 'unknown', 60)}")
+        _log(cfg, f"{clean(key, 40)} | big {big} avg {avg} small {small} | free={bool(free)} | by {clean(by_name or 'unknown', 40)} ({by_id})")
     bags = " \u00b7 ".join(f"{counts[k]} {k}" for k in ("big", "avg", "small") if counts[k])
     fields = [_field("They keep" if free else "Their cut", S.whole(cut))]
     if show_take:

@@ -1020,7 +1020,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.12"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.13"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 PROGRESS_TAB = 2               # position of the Progress tab in the Ledger notebook
 
@@ -4123,7 +4123,7 @@ class App:
         self.hist_cols = [("date", "Date", 150, "w"), ("big", "Big", 44, "e"), ("avg", "Avg", 44, "e"),
                           ("small", "Small", 52, "e"), ("cut", "Regular", 100, "e"),
                           ("sale", "Sale price", 100, "e"), ("take", "My take", 100, "e"),
-                          ("free", "Free", 70, "e")]
+                          ("free", "Free", 70, "e"), ("by", "By", 110, "w")]
         wrap, self.hist_tree = self.make_tree(hist_page, self.hist_cols, 8)
         bar = ttk.Frame(hist_page, style="Card.TFrame")
         bar.pack(side="bottom", fill="x", pady=(8, 0))
@@ -5028,14 +5028,14 @@ class App:
             self.hist_tree.insert("", "end", iid=f"h{idx}", values=(
                 show_when(h["date"]), c.get("big", 0), c.get("avg", 0), c.get("small", 0),
                 L.money(h["cut"]), L.money(h["sale"]), L.money(h["sale"] - h["cut"]),
-                "FREE" if h.get("free") else ""))
+                "FREE" if h.get("free") else "", str(h.get("by") or "")))   # "By": who saved it through Discord
         if p["history"]:
             cut, sale = L.lifetime(p)
             n, k = len(p["history"]), L.free_count(p)
             extra = f", {k} free" if k else ""
             self.hist_tree.insert("", "end", tags=("total",), values=(
                 f"Lifetime ({n} {'entry' if n == 1 else 'entries'}{extra})", "", "", "",
-                L.money(cut), L.money(sale), L.money(sale - cut), f"{k} free" if k else ""))
+                L.money(cut), L.money(sale), L.money(sale - cut), f"{k} free" if k else "", ""))
 
     def render_clients(self):
         self.clear(self.all_tree)

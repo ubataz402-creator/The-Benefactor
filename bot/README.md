@@ -9,12 +9,13 @@ A bot for your Discord server that reads and writes the same `profiles.json` as 
 | `/entry client` | Laundry workers and you | Saves bags for a client. Leave the bags empty and a form pops up (see below) |
 | `/timer` | Laundry workers and you | Starts a 1 hour timer and pings you here when it's done |
 | `/newclient name type` | Only you | Adds a client (VIP or Regular) |
+| `/workers` | Only you | Who saved how much through the bot, and the latest entries (private reply) |
 | `/mycut` | Only you | Your take across all clients (only you see the reply) |
 
 **Who can see and do what.** Plain members get view-only commands: they see what each client has deposited
 (the VIP / Regular price), never your take, the sale prices or your notes. Laundry workers (anyone with the
 role you pick in step 4) can also save entries and run timers, but their replies never show your take or the
-sale value either, and they can't edit or delete anything, add clients, or open `/mycut`. Only you can do
+sale value either, and they can't edit or delete anything, add clients, or open `/mycut` or `/workers`. Only you can do
 those. The bot ignores direct messages and any server except yours, and it leaves any other server it's added to.
 
 ## Entering bags
@@ -31,6 +32,20 @@ itself within a couple of seconds and shows "New entry for Lotus" in its status 
 Every entry is also written, with who entered it, to `bot_entries.log` next to your clients, so you can check it.
 A mistake can be fixed in the app (Edit or Delete entry). A client that isn't in the list has to be added first
 with `/newclient`.
+
+## Tracking your workers
+
+Every entry saved through the bot remembers **who saved it** (their server name and Discord ID), stored on the
+entry in `profiles.json`. Two places show it:
+
+- **`/workers`** (only you, private reply) adds it up per person: entries, bags, sale value and your take, plus the
+  5 latest entries. Pick a `period`: Today, Last 7 days (the default), Last 30 days or All time. It also names the
+  Laundry Worker role, so if you see the role's name there you know the `worker_role_id` is right.
+- **The app's History table** has a **By** column with the worker's name (blank for entries you typed in the app).
+  It keeps the name if you edit the entry.
+
+Only entries saved through the bot from now on are counted. Entries typed in the app, and anything saved before this
+update, have no name on them. If someone changes their server nickname, their newest name is used.
 
 ## The timer
 
@@ -80,5 +95,6 @@ developer portal and put the new one in the file.
 - Next to `profiles.json` the bot keeps `bot_config.json` (your token, keep it private), `bot_timers.json` (running timers) and `bot_entries.log` (who entered what).
 - The bot files need `launder.py` and `scoring.py` from the app. Keep the `bot` folder inside the main project folder, or copy those two files into the folder with the bot files.
 - If it stops at start-up with "Missing Access", the invite didn't include `applications.commands` (redo step 3), or `guild_id` isn't your server's ID.
+- If a worker gets "That command is for the laundry worker role": check `worker_role_id` in the settings (run `/workers` and look for the role's name), that they really have that role, and that you restarted the bot after changing the file.
 - If `/` shows no commands, check the invite included `applications.commands`, then restart Discord.
 - If a reply or a timer ping doesn't show up, check the bot has *View Channels*, *Send Messages* and *Embed Links* in that channel. (If it can't post, it tries a direct message.)

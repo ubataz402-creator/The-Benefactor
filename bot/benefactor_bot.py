@@ -199,14 +199,14 @@ def register_commands(bot):
         if not await gate(interaction, "entry"):
             return
         owner = interaction.user.id == cfg.owner_id
-        by = f"{interaction.user.display_name} ({interaction.user.id})"
+        who = dict(by_id=interaction.user.id, by_name=interaction.user.display_name)
         try:
             counts = (core.parse_count(big, "Big bags"), core.parse_count(avg, "Average bags"),
                       core.parse_count(small, "Small bags"), core.parse_yes_no(free))
         except core.UserError as e:
             await tell(interaction, str(e))
             return
-        await run(interaction, "entry", lambda: core.add_entry(cfg, name, *counts, show_take=owner, by=by))
+        await run(interaction, "entry", lambda: core.add_entry(cfg, name, *counts, show_take=owner, **who))
 
     # ----- everyone (view only) -----
 
@@ -294,6 +294,14 @@ def register_commands(bot):
     async def mycut(interaction: discord.Interaction):
         if await gate(interaction, "mycut"):
             await run(interaction, "mycut", lambda: core.mycut_card(core.read_data(cfg.data_file)))
+
+    @tree.command(name="workers", description="Who saved how much through the bot (owner only)")
+    @app_commands.describe(period="Which entries to count (default: last 7 days)")
+    @app_commands.choices(period=[app_commands.Choice(name=label, value=key) for key, label in core.PERIODS.items()])
+    async def workers(interaction: discord.Interaction, period: app_commands.Choice[str] = None):
+        if await gate(interaction, "workers"):
+            key = period.value if period else "week"
+            await run(interaction, "workers", lambda: core.workers_card(cfg, core.read_data(cfg.data_file), key))
 
     @tree.command(name="newclient", description="Add a new client (owner only)")
     @app_commands.describe(name="Client name (up to 40 characters)", client_type="VIP or Regular")
