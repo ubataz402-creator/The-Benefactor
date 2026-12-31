@@ -1020,7 +1020,7 @@ SPRITES = {
     ),
 }
 
-APP_VERSION = "2.11"  # shown in the title bar so you can tell which build you are running
+APP_VERSION = "2.12"  # shown in the title bar so you can tell which build you are running
 START_W, START_H = 1460, 855  # the window opens at this size every time
 PROGRESS_TAB = 2               # position of the Progress tab in the Ledger notebook
 
@@ -1747,6 +1747,36 @@ def stretched(name, n):
 
 
 TILE_GLYPHS = {"history": "clock", "clients": "people", "progress": "chart", "notes": "page"}
+
+
+WATCH_MS = 2000      # how often the app checks whether something else (the Discord bot) changed your clients
+
+
+def file_signature(path):
+    """(modified time, size) of a file, to notice that something else changed it. None if it can't be read."""
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def change_summary(before, after):
+    """What came in from outside, in a few words. before/after map each client to its number of entries."""
+    got = {n: after[n] - before.get(n, 0) for n in after if after[n] > before.get(n, 0)}
+
+    def short(n):
+        return n if len(n) <= 24 else n[:23] + "\u2026"
+    if len(got) == 1:
+        n, k = next(iter(got.items()))
+        return f"New entry for {short(n)}." if k == 1 else f"{k} new entries for {short(n)}."
+    if got:
+        names = sorted(got, key=str.lower)
+        return "New entries for " + (", ".join(short(n) for n in names) if len(names) <= 3 else f"{len(names)} clients") + "."
+    added = sorted((n for n in after if n not in before), key=str.lower)
+    if added:
+        return f"New client {short(added[0])}." if len(added) == 1 else f"{len(added)} new clients."
+    return "Updated from the saved file."
 
 
 def load_settings(path):
@@ -3613,6 +3643,8 @@ class App:
         self.update_result = None
         self.busy = False
         self._status_job = None
+        self._file_sig = None      # what the clients file looked like the last time we read or wrote it
+        self._watch_job = None
         self.notes_for = None      # the client whose text is in the notes box
         self.notes_dirty = False   # typed but not yet saved
         self._notes_job = None
@@ -3653,6 +3685,7 @@ class App:
         self.timer_on_save.set(self.settings["timer_on_save"])
         self.timer_show()
         self.timer_resume()
+        self._watch_job = self.root.after(WATCH_MS, self.watch_file)
         if self.start is not None:
             self.start.focus_set()
 
@@ -4348,6 +4381,7 @@ class App:
     def write(self, data):
         """Save, then read the file back to prove it really landed on disk."""
         L.save(self.path, data)
+        self._file_sig = file_signature(self.path)             # our own save is not "something else changed it"
         with open(self.path) as f:
             back = json.load(f)
         if back != json.loads(json.dumps(data)):
@@ -4814,6 +4848,8 @@ class App:
         self.timer_lbl.configure(foreground=TEXT)
 
     def on_close(self):
+        if self._watch_job:
+            self.root.after_cancel(self._watch_job)
         try:
             try:
                 self.flush_notes()
@@ -4859,6 +4895,37 @@ class App:
             lab_v.configure(text=v)
             lab_s.configure(text=sub)
 
+    def watch_file(self):
+        """Every couple of seconds, see whether something else changed the clients file (the Discord bot saving an
+        entry, say) and, if so, bring it into the window."""
+        try:
+            self.check_file()
+        except Exception:
+            traceback.print_exc()                    # a failed check must never pop up a dialog or stop the watching
+        finally:
+            self._watch_job = self.root.after(WATCH_MS, self.watch_file)
+
+    def check_file(self):
+        sig = file_signature(self.path)
+        if sig is None or sig == self._file_sig:
+            return
+        try:
+            with open(self.path) as f:               # read it ourselves: L.load would move a half-written file aside
+                new = json.load(f)
+        except (OSError, ValueError):
+            return                                   # being written right now; look again in a moment
+        self._file_sig = sig
+        if not isinstance(new, dict) or new == self.data:
+            return
+        before = {n: len(p.get("history", [])) for n, p in self.data.items() if isinstance(p, dict)}
+        chosen = self.hist_tree.selection()
+        self.refresh()                               # keeps what you are typing, the edit in progress and the notes box
+        for iid in chosen:
+            if self.hist_tree.exists(iid):
+                self.hist_tree.selection_set(iid)    # keep the history row you had picked
+        after = {n: len(p.get("history", [])) for n, p in self.data.items() if isinstance(p, dict)}
+        self.say(change_summary(before, after))
+
     def on_refresh(self):
         """Reload everything from the saved file and redraw every page."""
         self.score_dirty = self.cut_dirty = True
@@ -4871,7 +4938,9 @@ class App:
         if self.notes_dirty and self.notes_for != self.cur:
             self.flush_notes()                      # you switched client with unsaved notes
         if reload:
+            sig = file_signature(self.path)
             self.data = L.load(self.path)
+            self._file_sig = sig
             self.names = sorted(self.data, key=str.lower)
             n = len(self.names)
             self.where.set(f"{n} client{'' if n == 1 else 's'} loaded  \u00b7  saved in: {self.path}")
