@@ -29,8 +29,8 @@ except ImportError as _e:
 VIEW_COMMANDS = ("client", "scoreboard")            # what members get by default (view only)
 MEMBER_COMMANDS = VIEW_COMMANDS + ("timer",)        # everything "members_can" is allowed to list
 WORKER_COMMANDS = ("client", "scoreboard", "entry", "timer")   # what the laundry worker role gets (everything but yours)
-OWNER_COMMANDS = ("mycut", "newclient", "workers")  # only you; nothing in the config can open these up
-PRIVATE_COMMANDS = ("mycut", "newclient", "workers", "entry")   # replies only the person who asked can see
+OWNER_COMMANDS = ("mycut", "newclient", "workers", "roles")  # only you; nothing in the config can open these up
+PRIVATE_COMMANDS = ("mycut", "newclient", "workers", "roles", "entry")   # replies only the person who asked can see
 PERIODS = {"today": "Today", "week": "Last 7 days", "month": "Last 30 days", "all": "All time"}
 TIMER_DEFAULT_MIN = 60
 TIMER_MAX_MIN = 720
@@ -366,6 +366,9 @@ def _log(cfg, text):
             f.write(datetime.now().strftime("%Y-%m-%d %H:%M") + " | " + text + "\n")
     except OSError:
         pass
+
+
+save_json, log_line = _save_json, _log     # the names the other bot files use
 
 
 def parse_count(text, label):

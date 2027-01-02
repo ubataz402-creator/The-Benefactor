@@ -11,6 +11,7 @@ A bot for your Discord server that reads and writes the same `profiles.json` as 
 | `/newclient name type` | Only you | Adds a client (VIP or Regular) |
 | `/workers` | Only you | Who saved how much through the bot, and the latest entries (private reply) |
 | `/mycut` | Only you | Your take across all clients (only you see the reply) |
+| `/roles ...` | Only you | Sets up the join role, the role menu and where approval requests go (see "Roles" below) |
 
 **Who can see and do what.** Plain members get view-only commands: they see what each client has deposited
 (the VIP / Regular price), never your take, the sale prices or your notes. Laundry workers (anyone with the
@@ -54,13 +55,56 @@ only you. Options: `minutes` (1 to 720) to change the length, and `action` to `c
 Everybody has one timer at a time. Timers are saved, so they keep going if the bot is restarted (if the bot was
 off when one ended, it tells you so). This is a Discord timer; it doesn't start the app's own timer.
 
+## Roles: a join role, a role menu and your approval
+
+- **Join role.** Everyone who joins your server gets the role you pick, automatically.
+- **Role menu.** A message with a drop-down list. Members tick the roles they want.
+  - A role set to **needs approval** (the default) is sent to you with **Approve** and **Deny** buttons. Nothing is
+    given until you press Approve. The member gets a direct message with your answer (if their messages are closed,
+    the role is still given or refused, they just aren't told).
+  - A role set to **instant** is given straight away.
+- Only you can set any of this up, with the `/roles` commands below. Only you can press Approve or Deny.
+
+**Set it up once:**
+
+1. Developer portal -> your application -> **Bot** -> **Privileged Gateway Intents** -> turn on **Server Members
+   Intent** (it is how the bot notices new members). Without it the bot still starts and prints a heads-up, but the
+   join role can't work. The menu and approvals don't need it.
+2. Give the bot the **Manage Roles** permission (Server Settings -> Roles -> the bot's role, or invite it again with
+   it ticked). Then **drag the bot's role above every role it should hand out**: Discord only lets a bot give roles
+   that sit below its own.
+3. `/roles join role:@Member` picks the role new members get. Leave `role` out to turn it off.
+4. `/roles add role:@Event Pings approval:False` puts a role on the menu that is given at once.
+   `/roles add role:@Laundry Worker` puts one on that needs your approval (`approval` defaults to True).
+   `description` is optional text shown under the role in the menu. Up to 25 roles. `/roles remove` takes one off.
+5. `/roles approvals channel:#role-requests` picks where requests appear: a channel only you can see. Leave `channel`
+   out and they come to your direct messages instead.
+6. `/roles post channel:#get-roles` posts the menu. After you change the menu, run `/roles post` again and it
+   updates the same message (in a different channel it moves it and takes the old one down).
+
+`/roles list` shows the whole setup and points out anything that's wrong (a missing permission, a role that's too
+high, the Members intent being off). The menu and the Approve / Deny buttons keep working after the bot is restarted.
+
+**What the bot will never hand out:** @everyone, roles made by bots or integrations, roles above its own, and any role
+that has Administrator, Manage Server, Manage Roles, Manage Channels, Manage Webhooks, Manage Expressions, Kick,
+Ban, Timeout, Manage Messages, Manage Threads, Manage Nicknames, Mention @everyone or View Audit Log. The rule is
+checked again at the moment you press Approve, so a role that became risky after the request was made is refused.
+The laundry worker role can't be the join role and always needs your approval, even if the file says otherwise.
+You get a role you pick yourself straight away (you don't approve yourself).
+
+**Limits:** a person can have 5 requests waiting at a time, 100 wait in all, and a request nobody answers is dropped
+after 30 days. Picking a role on the menu never takes one away, remove roles in Discord as usual. If the bot was
+switched off while people joined, it gives them the join role when it starts again (people who joined in the last
+30 days, up to 50 per start). The join role only applies to people who join while the bot is on or who it catches up
+on; it doesn't change your existing members.
+
 ## Set it up (about 10 minutes)
 
 1. Go to <https://discord.com/developers/applications>, press **New Application** and name it.
 2. Open **Bot** in the left menu. Press **Reset Token** and copy it (it is only shown once). Turn **Public Bot** off,
-   so nobody else can add it. Leave the "Privileged Gateway Intents" switches off, it needs none.
+   so nobody else can add it. Leave the "Privileged Gateway Intents" switches off for now (only the join role needs one, see "Roles").
 3. Open **OAuth2 -> URL Generator**. Tick the scopes `bot` and `applications.commands`. Under bot permissions tick
-   *View Channels*, *Send Messages* and *Embed Links*. Open the link it makes and add the bot to your server.
+   *View Channels*, *Send Messages*, *Embed Links* and (for the role menu) *Manage Roles*. Open the link it makes and add the bot to your server.
 4. In Discord turn on **User Settings -> Advanced -> Developer Mode**. Then copy three numbers:
    - right-click your **server icon** -> *Copy Server ID*
    - right-click **your own name** -> *Copy User ID*
@@ -92,7 +136,8 @@ developer portal and put the new one in the file.
 - The bot has to be **running on the PC that holds your clients** (keep its window open). When the PC is off, the commands don't answer.
 - After updating the bot files, close the bot window and start `run_bot.bat` again. If a new command doesn't show up, restart Discord.
 - If the bot and the app save at the exact same moment, the bot waits a moment and retries by itself.
-- Next to `profiles.json` the bot keeps `bot_config.json` (your token, keep it private), `bot_timers.json` (running timers) and `bot_entries.log` (who entered what).
+- Next to `profiles.json` the bot keeps `bot_config.json` (your token, keep it private), `bot_timers.json` (running timers), `bot_entries.log` (who entered what, and every role it gave or refused), `bot_roles.json` (the join role and the menu) and `bot_role_requests.json` (requests waiting for you).
+- The bot files are now `benefactor_bot.py`, `bot_core.py`, `bot_roles.py` and `run_bot.bat`. Copy all of them when you update.
 - The bot files need `launder.py` and `scoring.py` from the app. Keep the `bot` folder inside the main project folder, or copy those two files into the folder with the bot files.
 - If it stops at start-up with "Missing Access", the invite didn't include `applications.commands` (redo step 3), or `guild_id` isn't your server's ID.
 - If a worker gets "That command is for the laundry worker role": check `worker_role_id` in the settings (run `/workers` and look for the role's name), that they really have that role, and that you restarted the bot after changing the file.
